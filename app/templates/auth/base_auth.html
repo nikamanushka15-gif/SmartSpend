@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{% block title %}Account{% endblock %} — {{ app_name }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="auth-body">
+    <div class="auth-wrapper">
+        <div class="auth-brand">
+            <div class="brand-mark" aria-hidden="true">
+                <i data-lucide="wallet"></i>
+            </div>
+            <div class="brand-text">
+                <span class="brand-name">{{ app_name }}</span>
+                <span class="brand-tagline">{{ app_tagline }}</span>
+            </div>
+        </div>
+
+        <div class="auth-card">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-stack" role="status" aria-live="polite">
+                        {% for category, message in messages %}
+                            {% set alert_class = 'alert-info' %}
+                            {% set alert_icon = 'info' %}
+                            {% if category == 'success' %}
+                                {% set alert_class = 'alert-success' %}
+                                {% set alert_icon = 'check-circle-2' %}
+                            {% elif category == 'error' %}
+                                {% set alert_class = 'alert-error' %}
+                                {% set alert_icon = 'alert-circle' %}
+                            {% elif category == 'warning' %}
+                                {% set alert_class = 'alert-warning' %}
+                                {% set alert_icon = 'alert-triangle' %}
+                            {% endif %}
+                            <div class="alert {{ alert_class }}">
+                                <i data-lucide="{{ alert_icon }}"></i>
+                                <span>{{ message }}</span>
+                                <button type="button" class="alert-close" data-dismiss-alert aria-label="Dismiss">
+                                    <i data-lucide="x"></i>
+                                </button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% block auth_content %}{% endblock %}
+        </div>
+
+        <div class="auth-footer">
+            {% block auth_footer %}{% endblock %}
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>

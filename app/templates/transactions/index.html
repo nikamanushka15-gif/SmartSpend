@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block title %}Transactions{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-secondary btn-sm" data-add-tx="income">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">Add Income</span>
+</button>
+<button type="button" class="btn btn-primary btn-sm" data-add-tx="expense">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">Add Expense</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<section class="summary-strip" aria-label="Filtered totals">
+    <div class="strip-item">
+        <span class="strip-label">Filtered Income</span>
+        <span class="strip-value text-positive">{{ filtered_income | money }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Filtered Expenses</span>
+        <span class="strip-value text-negative">{{ filtered_expense | money }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Filtered Net</span>
+        <span class="strip-value {% if filtered_net < 0 %}text-negative{% elif filtered_net > 0 %}text-positive{% endif %}">
+            {{ filtered_net | money }}
+        </span>
+    </div>
+</section>
+
+<div class="card">
+    <form method="GET" action="{{ url_for('transactions.index') }}" class="filter-bar">
+        <div class="form-group search-group">
+            <label for="filterQ" class="form-label">Search</label>
+            <input type="text" id="filterQ" name="q" class="form-control" value="{{ filters.q }}" placeholder="Title, category, or notes">
+        </div>
+
+        <div class="form-group">
+            <label for="filterType" class="form-label">Type</label>
+            <select id="filterType" name="type" class="form-control">
+                <option value="">All types</option>
+                <option value="income" {% if filters.type == 'income' %}selected{% endif %}>Income</option>
+                <option value="expense" {% if filters.type == 'expense' %}selected{% endif %}>Expense</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="filterCat" class="form-label">Category / Source</label>
+            <select id="filterCat" name="category_id" class="form-control">
+                <option value="">All categories</option>
+                <optgroup label="Expense Categories">
+                    {% for c in expense_categories %}
+                        <option value="{{ c.id }}" {% if filters.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </optgroup>
+                <optgroup label="Income Sources">
+                    {% for c in income_sources %}
+                        <option value="{{ c.id }}" {% if filters.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </optgroup>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="filterPayment" class="form-label">Payment Method</label>
+            <select id="filterPayment" name="payment_method" class="form-control">
+                <option value="">All methods</option>
+                {% for m in payment_methods %}
+                    <option value="{{ m }}" {% if filters.payment_method == m %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="filterFrom" class="form-label">From</label>
+            <input type="date" id="filterFrom" name="date_from" class="form-control" value="{{ filters.date_from }}">
+        </div>
+
+        <div class="form-group">
+            <label for="filterTo" class="form-label">To</label>
+            <input type="date" id="filterTo" name="date_to" class="form-control" value="{{ filters.date_to }}">
+        </div>
+
+        <div class="form-group">
+            <label for="filterSort" class="form-label">Sort By</label>
+            <select id="filterSort" name="sort" class="form-control">
+                <option value="date_desc" {% if filters.sort == 'date_desc' %}selected{% endif %}>Newest first</option>
+                <option value="date_asc" {% if filters.sort == 'date_asc' %}selected{% endif %}>Oldest first</option>
+                <option value="amount_desc" {% if filters.sort == 'amount_desc' %}selected{% endif %}>Highest amount</option>
+                <option value="amount_asc" {% if filters.sort == 'amount_asc' %}selected{% endif %}>Lowest amount</option>
+                <option value="title_asc" {% if filters.sort == 'title_asc' %}selected{% endif %}>Title (A–Z)</option>
+            </select>
+        </div>
+
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i data-lucide="filter"></i> Apply
+            </button>
+            <a href="{{ url_for('transactions.index') }}" class="btn btn-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+
+    {% if transactions %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Category / Source</th>
+                        <th>Payment</th>
+                        <th>Date</th>
+                        <th style="text-align:right;">Amount</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in transactions %}
+                    <tr>
+                        <td>
+                            <div class="tx-title-cell">
+                                <span class="tx-title">{{ tx.title }}</span>
+                                {% if tx.notes %}
+                                    <span class="tx-notes">{{ tx.notes }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge {{ 'badge-income' if tx.type == 'income' else 'badge-expense' }}">
+                                {{ 'Income' if tx.type == 'income' else 'Expense' }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge">
+                                <span class="color-dot" style="background: {{ tx.category_color }};"></span>
+                                {{ tx.category_name }}
+                            </span>
+                        </td>
+                        <td class="text-secondary">{{ tx.payment_method }}</td>
+                        <td class="text-secondary tabular">{{ tx.tx_date }}</td>
+                        <td style="text-align:right;" class="tabular">
+                            {% if tx.type == 'income' %}
+                                <span class="text-positive" style="font-weight: 650;">+{{ tx.amount | money }}</span>
+                            {% else %}
+                                <span class="text-negative" style="font-weight: 650;">-{{ tx.amount | money }}</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align:right;">
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-ghost btn-sm" data-edit-tx="{{ tx.id }}" aria-label="Edit {{ tx.title }}">
+                                    <i data-lucide="pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm" data-delete-tx="{{ tx.id }}" data-delete-title="{{ tx.title }}" aria-label="Delete {{ tx.title }}">
+                                    <i data-lucide="trash-2"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <div class="empty-icon"><i data-lucide="arrow-left-right"></i></div>
+            <p class="empty-title">No matching transactions</p>
+            <p class="empty-desc">Try clearing your filters or add a new income or expense record.</p>
+            <button type="button" class="btn btn-primary btn-sm" data-add-tx="expense">
+                <i data-lucide="plus"></i> Add Transaction
+            </button>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block modals %}
+    {% include "components/transaction_modal.html" %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/transactions.js') }}" defer></script>
+{% endblock %}

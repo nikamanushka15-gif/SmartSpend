@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{% block title %}{{ page_title or app_name }}{% endblock %} — {{ app_name }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+<div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+        <div class="sidebar-brand">
+            <div class="brand-mark" aria-hidden="true">
+                <i data-lucide="wallet"></i>
+            </div>
+            <div class="brand-text">
+                <span class="brand-name">{{ app_name }}</span>
+                <span class="brand-tagline">{{ app_tagline }}</span>
+            </div>
+            <button type="button" class="btn btn-icon sidebar-close" id="sidebarCloseBtn" aria-label="Close navigation">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <nav class="sidebar-nav">
+            {% set last_group = namespace(value='') %}
+            {% for item in nav_items %}
+                {% if item.group != last_group.value %}
+                    <div class="nav-section-label">{{ item.group }}</div>
+                    {% set last_group.value = item.group %}
+                {% endif %}
+                <a
+                    href="{{ url_for(item.endpoint) }}"
+                    class="nav-link {% if active_nav == item.id %}active{% endif %}"
+                >
+                    <i data-lucide="{{ item.icon }}"></i>
+                    <span>{{ item.label }}</span>
+                    {% if item.phase > 1 %}
+                        <span class="nav-phase-dot">P{{ item.phase }}</span>
+                    {% endif %}
+                </a>
+            {% endfor %}
+        </nav>
+
+        <div class="sidebar-footer">
+            {% if g.user %}
+            <div class="sidebar-user">
+                <div class="avatar" aria-hidden="true">
+                    {{ g.user.full_name[:1] | upper }}
+                </div>
+                <div class="user-meta">
+                    <div class="user-name">{{ g.user.full_name }}</div>
+                    <div class="user-email">{{ g.user.email }}</div>
+                </div>
+                <form method="POST" action="{{ url_for('auth.logout') }}" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-ghost" title="Log out" aria-label="Log out">
+                        <i data-lucide="log-out"></i>
+                    </button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Main Area -->
+    <div class="main-area">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button type="button" class="btn btn-icon mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation">
+                    <i data-lucide="menu"></i>
+                </button>
+                <div class="page-heading">
+                    <h1 class="page-title">{{ page_title or app_name }}</h1>
+                    {% if page_subtitle %}
+                        <p class="page-subtitle">{{ page_subtitle }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="topbar-right">
+                <span class="currency-pill" title="Active currency">{{ current_currency }} ({{ currency_symbol }})</span>
+                <a href="{{ url_for('pages.notifications') }}" class="btn btn-icon" title="Notifications" aria-label="Notifications">
+                    <i data-lucide="bell"></i>
+                </a>
+                {% block topbar_actions %}{% endblock %}
+            </div>
+        </header>
+
+        <main class="content">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-stack" role="status" aria-live="polite">
+                        {% for category, message in messages %}
+                            {% set alert_class = 'alert-info' %}
+                            {% set alert_icon = 'info' %}
+                            {% if category == 'success' %}
+                                {% set alert_class = 'alert-success' %}
+                                {% set alert_icon = 'check-circle-2' %}
+                            {% elif category == 'error' %}
+                                {% set alert_class = 'alert-error' %}
+                                {% set alert_icon = 'alert-circle' %}
+                            {% elif category == 'warning' %}
+                                {% set alert_class = 'alert-warning' %}
+                                {% set alert_icon = 'alert-triangle' %}
+                            {% endif %}
+                            <div class="alert {{ alert_class }}">
+                                <i data-lucide="{{ alert_icon }}"></i>
+                                <span>{{ message }}</span>
+                                <button type="button" class="alert-close" data-dismiss-alert aria-label="Dismiss">
+                                    <i data-lucide="x"></i>
+                                </button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+{% block modals %}{% endblock %}
+
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>

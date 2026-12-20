@@ -1,0 +1,112 @@
+<!-- Reusable Add / Edit Transaction Modal -->
+<div class="modal-overlay" id="txModal" role="dialog" aria-modal="true" aria-labelledby="txModalTitle">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h2 class="modal-title" id="txModalTitle">Add Transaction</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <form id="txForm" method="POST" action="{{ url_for('transactions.add_transaction') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="type" id="txType" value="expense">
+            <input type="hidden" name="next" id="txNext" value="">
+
+            <div class="modal-body">
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <span class="form-label">Transaction Type</span>
+                    <div class="segmented" role="group" aria-label="Transaction type">
+                        <button type="button" id="txTypeExpenseBtn" class="active-expense">Expense</button>
+                        <button type="button" id="txTypeIncomeBtn">Income</button>
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group span-2">
+                        <label for="txTitle" class="form-label">Title</label>
+                        <input type="text" id="txTitle" name="title" class="form-control" placeholder="e.g., Groceries, Monthly Salary" maxlength="120" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="txAmount" class="form-label">Amount ({{ currency_symbol }})</label>
+                        <input type="number" id="txAmount" name="amount" class="form-control tabular" placeholder="0.00" step="0.01" min="0.01" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="txDate" class="form-label">Date</label>
+                        <input type="date" id="txDate" name="tx_date" class="form-control" value="{{ today_iso }}" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="txCategory" class="form-label" id="txCategoryLabel">Category</label>
+                        <select id="txCategory" name="category_id" class="form-control" required></select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="txPaymentMethod" class="form-label">Payment Method</label>
+                        <select id="txPaymentMethod" name="payment_method" class="form-control" required>
+                            {% for method in payment_methods %}
+                                <option value="{{ method }}">{{ method }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group span-2">
+                        <label for="txNotes" class="form-label">Notes (optional)</label>
+                        <textarea id="txNotes" name="notes" class="form-control" placeholder="Add context, receipt details, or reminders" maxlength="500"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary" id="txSubmitBtn">Save Transaction</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Reusable Delete Confirmation Modal -->
+<div class="modal-overlay" id="deleteTxModal" role="dialog" aria-modal="true" aria-labelledby="deleteTxModalTitle">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h2 class="modal-title" id="deleteTxModalTitle">Delete Transaction</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <form id="deleteTxForm" method="POST" action="">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" id="deleteTxNext" value="">
+            <div class="modal-body">
+                <p class="text-secondary" style="font-size: 13.5px;">
+                    Are you sure you want to delete <strong id="deleteTxTitle" style="color: var(--text-primary);">this transaction</strong>?
+                    This will permanently update your dashboard totals.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-danger">Delete</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% set exp_list = [] %}
+{% for c in expense_categories %}
+    {% set _ = exp_list.append({'id': c.id, 'name': c.name, 'is_default': c.is_default}) %}
+{% endfor %}
+{% set inc_list = [] %}
+{% for c in income_sources %}
+    {% set _ = inc_list.append({'id': c.id, 'name': c.name, 'is_default': c.is_default}) %}
+{% endfor %}
+
+<script>
+    window.SMARTSPEND_CATEGORIES = {
+        expense: {{ exp_list | tojson }},
+        income: {{ inc_list | tojson }}
+    };
+    window.SMARTSPEND_TODAY = {{ today_iso | tojson }};
+</script>

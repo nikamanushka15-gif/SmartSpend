@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}Expenses{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-secondary btn-sm" data-open-modal="categoryModal">
+    <i data-lucide="tag"></i>
+    <span class="btn-label">New Category</span>
+</button>
+<button type="button" class="btn btn-primary btn-sm" data-add-tx="expense">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">Add Expense</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<section class="summary-strip" aria-label="Expense summary">
+    <div class="strip-item">
+        <span class="strip-label">Total Expenses (Filtered)</span>
+        <span class="strip-value text-negative">{{ total_amount | money }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Records Found</span>
+        <span class="strip-value">{{ transactions | length }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Custom Categories</span>
+        <span class="strip-value text-accent">{{ custom_categories | length }}</span>
+    </div>
+</section>
+
+<div class="card" style="margin-bottom: 18px;">
+    <form method="GET" action="{{ url_for('transactions.expenses') }}" class="filter-bar">
+        <div class="form-group search-group">
+            <label for="expQ" class="form-label">Search</label>
+            <input type="text" id="expQ" name="q" class="form-control" value="{{ filters.q }}" placeholder="Title, category, or notes">
+        </div>
+
+        <div class="form-group">
+            <label for="expCat" class="form-label">Category</label>
+            <select id="expCat" name="category_id" class="form-control">
+                <option value="">All categories</option>
+                {% for c in expense_categories %}
+                    <option value="{{ c.id }}" {% if filters.category_id == c.id %}selected{% endif %}>
+                        {{ c.name }}{% if not c.is_default %} (Custom){% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="expPay" class="form-label">Payment Method</label>
+            <select id="expPay" name="payment_method" class="form-control">
+                <option value="">All methods</option>
+                {% for m in payment_methods %}
+                    <option value="{{ m }}" {% if filters.payment_method == m %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="expFrom" class="form-label">From</label>
+            <input type="date" id="expFrom" name="date_from" class="form-control" value="{{ filters.date_from }}">
+        </div>
+
+        <div class="form-group">
+            <label for="expTo" class="form-label">To</label>
+            <input type="date" id="expTo" name="date_to" class="form-control" value="{{ filters.date_to }}">
+        </div>
+
+        <div class="form-group">
+            <label for="expSort" class="form-label">Sort By</label>
+            <select id="expSort" name="sort" class="form-control">
+                <option value="date_desc" {% if filters.sort == 'date_desc' %}selected{% endif %}>Newest first</option>
+                <option value="date_asc" {% if filters.sort == 'date_asc' %}selected{% endif %}>Oldest first</option>
+                <option value="amount_desc" {% if filters.sort == 'amount_desc' %}selected{% endif %}>Highest amount</option>
+                <option value="amount_asc" {% if filters.sort == 'amount_asc' %}selected{% endif %}>Lowest amount</option>
+                <option value="title_asc" {% if filters.sort == 'title_asc' %}selected{% endif %}>Title (A–Z)</option>
+            </select>
+        </div>
+
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i data-lucide="filter"></i> Apply
+            </button>
+            <a href="{{ url_for('transactions.expenses') }}" class="btn btn-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+
+    {% if transactions %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Category</th>
+                        <th>Payment Method</th>
+                        <th>Date</th>
+                        <th style="text-align:right;">Amount</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in transactions %}
+                    <tr>
+                        <td>
+                            <div class="tx-title-cell">
+                                <span class="tx-title">{{ tx.title }}</span>
+                                {% if tx.notes %}
+                                    <span class="tx-notes">{{ tx.notes }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge">
+                                <span class="color-dot" style="background: {{ tx.category_color }};"></span>
+                                {{ tx.category_name }}
+                            </span>
+                        </td>
+                        <td class="text-secondary">{{ tx.payment_method }}</td>
+                        <td class="text-secondary tabular">{{ tx.tx_date }}</td>
+                        <td style="text-align:right;" class="text-negative tabular">
+                            <strong>-{{ tx.amount | money }}</strong>
+                        </td>
+                        <td style="text-align:right;">
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-ghost btn-sm" data-edit-tx="{{ tx.id }}" aria-label="Edit {{ tx.title }}">
+                                    <i data-lucide="pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm" data-delete-tx="{{ tx.id }}" data-delete-title="{{ tx.title }}" aria-label="Delete {{ tx.title }}">
+                                    <i data-lucide="trash-2"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <div class="empty-icon"><i data-lucide="trending-down"></i></div>
+            <p class="empty-title">No expenses recorded yet</p>
+            <p class="empty-desc">Log your spending to unlock category breakdowns and calculated insights on your dashboard.</p>
+            <button type="button" class="btn btn-primary btn-sm" data-add-tx="expense">
+                <i data-lucide="plus"></i> Add Expense
+            </button>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Custom Categories Panel -->
+<div class="card">
+    <div class="card-header" style="margin-bottom: 6px;">
+        <div>
+            <h2 class="card-title">Expense Categories</h2>
+            <p class="card-subtitle">Default categories plus your personal custom categories</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-open-modal="categoryModal">
+            <i data-lucide="plus"></i> Add Custom
+        </button>
+    </div>
+
+    <div class="category-chips">
+        {% for c in expense_categories %}
+            <span class="category-chip">
+                <span class="color-dot" style="background: {{ c.color }};"></span>
+                <span>{{ c.name }}</span>
+                {% if not c.is_default %}
+                    <form method="POST" action="{{ url_for('transactions.delete_category', category_id=c.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ url_for('transactions.expenses') }}">
+                        <button type="submit" class="chip-delete" title="Delete custom category" aria-label="Delete {{ c.name }}">
+                            <i data-lucide="x"></i>
+                        </button>
+                    </form>
+                {% endif %}
+            </span>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block modals %}
+    {% include "components/transaction_modal.html" %}
+
+    <!-- Create Custom Category Modal -->
+    <div class="modal-overlay" id="categoryModal" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-header">
+                <h2 class="modal-title" id="categoryModalTitle">Create Custom Category</h2>
+                <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <form method="POST" action="{{ url_for('transactions.add_category') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="kind" value="expense">
+                <input type="hidden" name="color" id="customCatColor" value="{{ category_palette[0] }}">
+                <input type="hidden" name="next" value="{{ url_for('transactions.expenses') }}">
+
+                <div class="modal-body">
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label for="customCatName" class="form-label">Category Name</label>
+                        <input type="text" id="customCatName" name="name" class="form-control" placeholder="e.g., Hostel Mess, Gym, Books" minlength="2" maxlength="40" required>
+                    </div>
+
+                    <div class="form-group">
+                        <span class="form-label">Color</span>
+                        <div class="color-picker-row">
+                            {% for swatch in category_palette %}
+                                <button
+                                    type="button"
+                                    class="color-swatch {% if loop.first %}selected{% endif %}"
+                                    style="background: {{ swatch }};"
+                                    data-color="{{ swatch }}"
+                                    aria-label="Select color {{ swatch }}"
+                                ></button>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Category</button>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/transactions.js') }}" defer></script>
+{% endblock %}

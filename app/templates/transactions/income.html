@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Income{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-primary btn-sm" data-add-tx="income">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">Add Income</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<section class="summary-strip" aria-label="Income summary">
+    <div class="strip-item">
+        <span class="strip-label">Total Income (Filtered)</span>
+        <span class="strip-value text-positive">{{ total_amount | money }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Records Found</span>
+        <span class="strip-value">{{ transactions | length }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Available Sources</span>
+        <span class="strip-value text-accent">{{ income_sources | length }}</span>
+    </div>
+</section>
+
+<div class="card">
+    <form method="GET" action="{{ url_for('transactions.income') }}" class="filter-bar">
+        <div class="form-group search-group">
+            <label for="incQ" class="form-label">Search</label>
+            <input type="text" id="incQ" name="q" class="form-control" value="{{ filters.q }}" placeholder="Title, source, or notes">
+        </div>
+
+        <div class="form-group">
+            <label for="incSource" class="form-label">Source</label>
+            <select id="incSource" name="category_id" class="form-control">
+                <option value="">All sources</option>
+                {% for s in income_sources %}
+                    <option value="{{ s.id }}" {% if filters.category_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="incFrom" class="form-label">From</label>
+            <input type="date" id="incFrom" name="date_from" class="form-control" value="{{ filters.date_from }}">
+        </div>
+
+        <div class="form-group">
+            <label for="incTo" class="form-label">To</label>
+            <input type="date" id="incTo" name="date_to" class="form-control" value="{{ filters.date_to }}">
+        </div>
+
+        <div class="form-group">
+            <label for="incSort" class="form-label">Sort By</label>
+            <select id="incSort" name="sort" class="form-control">
+                <option value="date_desc" {% if filters.sort == 'date_desc' %}selected{% endif %}>Newest first</option>
+                <option value="date_asc" {% if filters.sort == 'date_asc' %}selected{% endif %}>Oldest first</option>
+                <option value="amount_desc" {% if filters.sort == 'amount_desc' %}selected{% endif %}>Highest amount</option>
+                <option value="amount_asc" {% if filters.sort == 'amount_asc' %}selected{% endif %}>Lowest amount</option>
+            </select>
+        </div>
+
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i data-lucide="filter"></i> Apply
+            </button>
+            <a href="{{ url_for('transactions.income') }}" class="btn btn-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+
+    {% if transactions %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Source</th>
+                        <th>Payment Method</th>
+                        <th>Date</th>
+                        <th style="text-align:right;">Amount</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in transactions %}
+                    <tr>
+                        <td>
+                            <div class="tx-title-cell">
+                                <span class="tx-title">{{ tx.title }}</span>
+                                {% if tx.notes %}
+                                    <span class="tx-notes">{{ tx.notes }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge">
+                                <span class="color-dot" style="background: {{ tx.category_color }};"></span>
+                                {{ tx.category_name }}
+                            </span>
+                        </td>
+                        <td class="text-secondary">{{ tx.payment_method }}</td>
+                        <td class="text-secondary tabular">{{ tx.tx_date }}</td>
+                        <td style="text-align:right;" class="text-positive tabular">
+                            <strong>+{{ tx.amount | money }}</strong>
+                        </td>
+                        <td style="text-align:right;">
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-ghost btn-sm" data-edit-tx="{{ tx.id }}" aria-label="Edit {{ tx.title }}">
+                                    <i data-lucide="pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm" data-delete-tx="{{ tx.id }}" data-delete-title="{{ tx.title }}" aria-label="Delete {{ tx.title }}">
+                                    <i data-lucide="trash-2"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <div class="empty-icon"><i data-lucide="trending-up"></i></div>
+            <p class="empty-title">No income entries yet</p>
+            <p class="empty-desc">Add salary, pocket money, freelancing, or investment income to track your savings rate.</p>
+            <button type="button" class="btn btn-primary btn-sm" data-add-tx="income">
+                <i data-lucide="plus"></i> Add Income
+            </button>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block modals %}
+    {% include "components/transaction_modal.html" %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/transactions.js') }}" defer></script>
+{% endblock %}

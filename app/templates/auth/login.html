@@ -1,0 +1,61 @@
+{% extends "auth/base_auth.html" %}
+{% block title %}Log in{% endblock %}
+
+{% block auth_content %}
+<h1 class="auth-title">Welcome back</h1>
+<p class="auth-subtitle">Sign in to manage your personal finances securely.</p>
+
+<form method="POST" action="{{ url_for('auth.login') }}" class="auth-form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next_url or '' }}">
+
+    <div class="form-group">
+        <label for="loginEmail" class="form-label">Email address</label>
+        <input
+            type="email"
+            id="loginEmail"
+            name="email"
+            class="form-control"
+            value="{{ email_value or '' }}"
+            placeholder="you@example.com"
+            autocomplete="email"
+            required
+        >
+    </div>
+
+    <div class="form-group">
+        <label for="loginPassword" class="form-label">Password</label>
+        <div class="input-with-icon">
+            <input
+                type="password"
+                id="loginPassword"
+                name="password"
+                class="form-control"
+                placeholder="Enter your password"
+                autocomplete="current-password"
+                required
+            >
+            <button type="button" class="input-toggle-btn" data-toggle-password="loginPassword" aria-label="Show password">
+                <i data-lucide="eye"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="auth-row">
+        <label class="checkbox-label">
+            <input type="checkbox" name="remember">
+            <span>Keep me signed in</span>
+        </label>
+        <a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-full">
+        <i data-lucide="log-in"></i>
+        <span>Log in</span>
+    </button>
+</form>
+{% endblock %}
+
+{% block auth_footer %}
+Don't have an account yet? <a href="{{ url_for('auth.register') }}">Create one</a>
+{% endblock %}

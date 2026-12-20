@@ -1,0 +1,14 @@
+{% extends "auth/base_auth.html" %}
+{% block title %}Error {{ code }}{% endblock %}
+
+{% block auth_content %}
+<div style="text-align: center; padding: 10px 0;">
+    <span class="badge badge-expense" style="margin-bottom: 14px;">HTTP {{ code }}</span>
+    <h1 class="auth-title">{{ title }}</h1>
+    <p class="auth-subtitle" style="margin-bottom: 22px;">{{ message }}</p>
+    <a href="{{ url_for('dashboard.index') }}" class="btn btn-primary">
+        <i data-lucide="arrow-left"></i>
+        <span>Return to SmartSpend</span>
+    </a>
+</div>
+{% endblock %}

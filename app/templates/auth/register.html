@@ -1,0 +1,88 @@
+{% extends "auth/base_auth.html" %}
+{% block title %}Create account{% endblock %}
+
+{% block auth_content %}
+<h1 class="auth-title">Create your account</h1>
+<p class="auth-subtitle">Start tracking income, expenses, and savings in minutes.</p>
+
+<form method="POST" action="{{ url_for('auth.register') }}" class="auth-form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+        <label for="regName" class="form-label">Full name</label>
+        <input
+            type="text"
+            id="regName"
+            name="full_name"
+            class="form-control"
+            value="{{ form_data.full_name or '' }}"
+            placeholder="Alex Sharma"
+            autocomplete="name"
+            minlength="2"
+            maxlength="80"
+            required
+        >
+    </div>
+
+    <div class="form-group">
+        <label for="regEmail" class="form-label">Email address</label>
+        <input
+            type="email"
+            id="regEmail"
+            name="email"
+            class="form-control"
+            value="{{ form_data.email or '' }}"
+            placeholder="you@example.com"
+            autocomplete="email"
+            required
+        >
+    </div>
+
+    <div class="form-group">
+        <label for="regPassword" class="form-label">Password</label>
+        <div class="input-with-icon">
+            <input
+                type="password"
+                id="regPassword"
+                name="password"
+                class="form-control"
+                placeholder="Min 8 chars, letter + number"
+                autocomplete="new-password"
+                minlength="8"
+                required
+            >
+            <button type="button" class="input-toggle-btn" data-toggle-password="regPassword" aria-label="Show password">
+                <i data-lucide="eye"></i>
+            </button>
+        </div>
+        <span class="field-hint">At least 8 characters with at least one letter and one number.</span>
+    </div>
+
+    <div class="form-group">
+        <label for="regConfirm" class="form-label">Confirm password</label>
+        <div class="input-with-icon">
+            <input
+                type="password"
+                id="regConfirm"
+                name="confirm_password"
+                class="form-control"
+                placeholder="Re-enter your password"
+                autocomplete="new-password"
+                required
+            >
+            <button type="button" class="input-toggle-btn" data-toggle-password="regConfirm" aria-label="Show password">
+                <i data-lucide="eye"></i>
+            </button>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-full">
+        <i data-lucide="user-plus"></i>
+        <span>Create account</span>
+    </button>
+</form>
+{% endblock %}
+
+{% block auth_footer %}
+Already have an account? <a href="{{ url_for('auth.login') }}">Log in</a>
+{% endblock %}

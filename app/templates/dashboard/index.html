@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-secondary btn-sm" data-add-tx="income">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">Add Income</span>
+</button>
+<button type="button" class="btn btn-primary btn-sm" data-add-tx="expense">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">Add Expense</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<!-- Summary KPI Cards -->
+<section class="kpi-grid" aria-label="Financial summary">
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Total Balance</span>
+            <span class="kpi-icon blue" aria-hidden="true"><i data-lucide="wallet"></i></span>
+        </div>
+        <div class="kpi-value {% if summary.total_balance < 0 %}text-negative{% endif %}">
+            {{ summary.total_balance | money }}
+        </div>
+        <div class="kpi-meta">
+            All-time net ({{ summary.tx_count }} transaction{{ '' if summary.tx_count == 1 else 's' }})
+        </div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Total Income</span>
+            <span class="kpi-icon green" aria-hidden="true"><i data-lucide="trending-up"></i></span>
+        </div>
+        <div class="kpi-value text-positive">{{ summary.total_income | money }}</div>
+        <div class="kpi-meta">This month: {{ summary.month_income | money }}</div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Total Expenses</span>
+            <span class="kpi-icon red" aria-hidden="true"><i data-lucide="trending-down"></i></span>
+        </div>
+        <div class="kpi-value text-negative">{{ summary.total_expenses | money }}</div>
+        <div class="kpi-meta">This month: {{ summary.month_expenses | money }}</div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Monthly Savings</span>
+            <span class="kpi-icon cyan" aria-hidden="true"><i data-lucide="piggy-bank"></i></span>
+        </div>
+        <div class="kpi-value {% if summary.month_savings < 0 %}text-negative{% elif summary.month_savings > 0 %}text-positive{% endif %}">
+            {{ summary.month_savings | money }}
+        </div>
+        <div class="kpi-meta">
+            {% if summary.savings_rate is not none %}
+                Savings rate: {{ summary.savings_rate }}% ({{ summary.month_label }})
+            {% else %}
+                {{ summary.month_label }} (add income to see rate)
+            {% endif %}
+        </div>
+    </article>
+</section>
+
+<!-- Primary Charts Row -->
+<section class="dashboard-grid-main">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Income vs Expenses</h2>
+                <p class="card-subtitle">Last 6 months from your database records</p>
+            </div>
+        </div>
+        {% if summary.tx_count > 0 %}
+            <div class="chart-container">
+                <canvas id="incomeExpenseChart" aria-label="Income vs Expenses chart" role="img"></canvas>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <div class="empty-icon"><i data-lucide="bar-chart-3"></i></div>
+                <p class="empty-title">No financial data yet</p>
+                <p class="empty-desc">Add your first income or expense to visualize monthly comparisons here.</p>
+                <button type="button" class="btn btn-primary btn-sm" data-add-tx="expense">
+                    <i data-lucide="plus"></i> Add Transaction
+                </button>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Expense Breakdown</h2>
+                <p class="card-subtitle" id="categoryCardSubtitle">{{ summary.month_label }}</p>
+            </div>
+            <div class="pill-tabs" role="group" aria-label="Category timeframe">
+                <button type="button" class="pill-tab active" data-cat-scope="month">Month</button>
+                <button type="button" class="pill-tab" data-cat-scope="all">All</button>
+            </div>
+        </div>
+
+        <div class="chart-container-sm" {% if not month_categories %}style="display:none;"{% endif %}>
+            <canvas id="categoryChart" aria-label="Expense category breakdown chart" role="img"></canvas>
+        </div>
+
+        <div class="cat-legend" id="categoryLegend"></div>
+
+        <div class="empty-state compact" id="categoryEmptyState" {% if month_categories %}style="display:none;"{% endif %}>
+            <div class="empty-icon"><i data-lucide="pie-chart"></i></div>
+            <p class="empty-title">No expenses in this period</p>
+            <p class="empty-desc">Log an expense or switch to "All" to see your category breakdown.</p>
+        </div>
+    </div>
+</section>
+
+<!-- Secondary Row: Recent Transactions & Monthly Spending Trend -->
+<section class="dashboard-grid-secondary">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Recent Transactions</h2>
+                <p class="card-subtitle">Your latest recorded activity</p>
+            </div>
+            <a href="{{ url_for('transactions.index') }}" class="btn btn-secondary btn-sm">View All</a>
+        </div>
+
+        {% if recent_transactions %}
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Title</th>
+                            <th>Category</th>
+                            <th>Date</th>
+                            <th style="text-align:right;">Amount</th>
+                            <th style="text-align:right;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tx in recent_transactions %}
+                        <tr>
+                            <td>
+                                <div class="tx-title-cell">
+                                    <span class="tx-title">{{ tx.title }}</span>
+                                    <span class="tx-notes">{{ tx.payment_method }}{% if tx.notes %} · {{ tx.notes }}{% endif %}</span>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge">
+                                    <span class="color-dot" style="background: {{ tx.category_color }};"></span>
+                                    {{ tx.category_name }}
+                                </span>
+                            </td>
+                            <td class="text-secondary tabular">{{ tx.tx_date }}</td>
+                            <td style="text-align:right;" class="tabular">
+                                {% if tx.type == 'income' %}
+                                    <span class="text-positive" style="font-weight: 650;">+{{ tx.amount | money }}</span>
+                                {% else %}
+                                    <span class="text-negative" style="font-weight: 650;">-{{ tx.amount | money }}</span>
+                                {% endif %}
+                            </td>
+                            <td style="text-align:right;">
+                                <div class="row-actions">
+                                    <button type="button" class="btn btn-ghost btn-sm" data-edit-tx="{{ tx.id }}" aria-label="Edit {{ tx.title }}">
+                                        <i data-lucide="pencil"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-ghost btn-sm" data-delete-tx="{{ tx.id }}" data-delete-title="{{ tx.title }}" aria-label="Delete {{ tx.title }}">
+                                        <i data-lucide="trash-2"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <div class="empty-icon"><i data-lucide="receipt"></i></div>
+                <p class="empty-title">No transactions recorded yet</p>
+                <p class="empty-desc">Start by adding your pocket money, salary, or daily expenses. Everything updates in real time.</p>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+                    <button type="button" class="btn btn-secondary btn-sm" data-add-tx="income">
+                        <i data-lucide="trending-up"></i> Add Income
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" data-add-tx="expense">
+                        <i data-lucide="trending-down"></i> Add Expense
+                    </button>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Monthly Spending Overview</h2>
+                <p class="card-subtitle">Spending &amp; net savings trend (6 months)</p>
+            </div>
+        </div>
+        {% if summary.tx_count > 0 %}
+            <div class="chart-container-sm">
+                <canvas id="spendingTrendChart" aria-label="Monthly spending overview chart" role="img"></canvas>
+            </div>
+        {% else %}
+            <div class="empty-state compact">
+                <div class="empty-icon"><i data-lucide="activity"></i></div>
+                <p class="empty-title">Trend chart ready</p>
+                <p class="empty-desc">Once you log entries across dates, your monthly trend line appears here automatically.</p>
+            </div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Bottom Row: Smart Insights, Budget Progress, Savings Progress -->
+<section class="dashboard-grid-bottom">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Smart Insights</h2>
+                <p class="card-subtitle">Facts and suggestions from your real data</p>
+            </div>
+        </div>
+        {% if insights %}
+            <div class="insights-list">
+                {% for item in insights %}
+                    <div class="insight-item {{ item.tone }}">
+                        <span class="insight-badge">{{ item.badge }}</span>
+                        <p class="insight-text">{{ item.text }}</p>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state compact">
+                <div class="empty-icon"><i data-lucide="sparkles"></i></div>
+                <p class="empty-title">No insights yet</p>
+                <p class="empty-desc">Insights are calculated strictly from your recorded transactions — never invented.</p>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Budget Progress</h2>
+                <p class="card-subtitle">Monthly &amp; category spending limits</p>
+            </div>
+            <span class="badge badge-phase">Phase 2</span>
+        </div>
+        <div class="empty-state compact">
+            <div class="empty-icon"><i data-lucide="target"></i></div>
+            <p class="empty-title">Budgets coming in Phase 2</p>
+            <p class="empty-desc">Category budgets and 80% / exceeded warnings will connect directly to your logged expenses.</p>
+            <a href="{{ url_for('pages.budgets') }}" class="btn btn-secondary btn-sm">Preview Roadmap</a>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Savings Progress</h2>
+                <p class="card-subtitle">Track named financial goals</p>
+            </div>
+            <span class="badge badge-phase">Phase 2</span>
+        </div>
+        <div class="empty-state compact">
+            <div class="empty-icon"><i data-lucide="piggy-bank"></i></div>
+            <p class="empty-title">Savings goals coming in Phase 2</p>
+            <p class="empty-desc">Set target amounts, deadlines, and log goal contributions once the Savings module is built.</p>
+            <a href="{{ url_for('pages.savings') }}" class="btn btn-secondary btn-sm">Preview Roadmap</a>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block modals %}
+    {% include "components/transaction_modal.html" %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+<script src="{{ url_for('static', filename='js/transactions.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+{% endblock %}
