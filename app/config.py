@@ -40,6 +40,13 @@ class Config:
     # Reject overly large form payloads (1 MB)
     MAX_CONTENT_LENGTH = 1 * 1024 * 1024
 
+    # Phase 4A — Gemini AI Financial Assistant (backend-only; never exposed to frontend)
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+    GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "15000"))
+    ASSISTANT_MAX_QUESTION_LEN = 500
+    ASSISTANT_RATE_LIMIT_PER_MIN = int(os.getenv("ASSISTANT_RATE_LIMIT_PER_MIN", "10"))
+
 
 class DevelopmentConfig(Config):
     """Development configuration."""

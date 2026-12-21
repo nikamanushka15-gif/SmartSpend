@@ -29,6 +29,7 @@ SmartSpent/
 │   │   ├── splits.py            # Exact paise splits, balances & greedy settlements
 │   │   ├── calendar.py          # Month/week/day calendar & recurring projections
 │   │   ├── reports.py           # ReportLab Unicode PDF & formula-safe OpenPyXL Excel
+│   │   ├── assistant.py         # Gemini AI backend, anonymous context, fallback & rate limit
 │   │   └── notifications.py     # In-app notification center queries & read/clear ops
 │   ├── routes/
 │   │   ├── __init__.py
@@ -42,6 +43,7 @@ SmartSpent/
 │   │   ├── splits.py            # Expense groups, members, splits, balances & settlements
 │   │   ├── calendar.py          # Month/week/day financial calendar views
 │   │   ├── reports.py           # Report preview, PDF & Excel downloads
+│   │   ├── assistant.py         # AI Assistant chat page & /api/assistant/ask endpoint
 │   │   ├── notifications.py     # Notification center (filter, mark read, clear)
 │   │   ├── settings.py          # Profile, password change, currency, date format, theme
 │   │   └── pages.py             # Honest roadmap pages for remaining external modules
@@ -55,9 +57,11 @@ SmartSpent/
 │   │       ├── analytics.js     # Chart.js analytics visualizations from /api/analytics/data
 │   │       ├── recurring.js     # Recurring schedule modal UX
 │   │       ├── splits.js        # Equal/custom split preview & quick-settle modal UX
+│   │       ├── assistant.js     # XSS-safe AI Assistant chat client
 │   │       └── dashboard.js     # Chart.js visualizations from /api/dashboard/charts
 │   └── templates/
 │       ├── analytics/
+│       ├── assistant/
 │       ├── base.html
 │       ├── auth/
 │       ├── budgets/
@@ -81,7 +85,8 @@ SmartSpent/
 │   ├── test_phase2a.py
 │   ├── test_phase2b.py
 │   ├── test_phase3a.py
-│   └── test_phase3b.py
+│   ├── test_phase3b.py
+│   └── test_phase4a.py
 ├── instance/                    # Gitignored runtime SQLite DB (created automatically)
 ├── .env.example                 # Safe template of environment variables
 ├── .gitignore
@@ -149,7 +154,7 @@ SmartSpent/
 - Full Expense Management (Add, Edit, Delete, Search, Category/Payment/Date filter, Sort)
 - Custom Expense Category creation & safe deletion (preserves snapshot labels on historical transactions)
 - Unified Transactions page with live filtered summary strip and dedicated Search & Filter panels (with Payment Method filter & Title A–Z sort across all three pages)
-- Automated pytest suite (`37` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
+- Automated pytest suite (`41` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
 
 ### ✅ Completed — Phase 2A (Budgets, Notifications & Settings)
 - Safe versioned SQLite migration system (`schema_migrations` table + `flask migrate-db` CLI) preserving existing Phase 1 data
@@ -213,8 +218,15 @@ SmartSpent/
   - **Excel (OpenPyXL):** Multi-sheet workbook (`Summary`, `Transactions`, `Categories`, `Budgets`) with **formula injection prevention** (`sanitize_excel_text` prefixes leading `=`, `+`, `-`, `@`, `\t`, `\r` — including after whitespace — with `'`)
 - Automated Phase 3B tests covering month/week/day calendar views, recurring projection, `U+20B9` TTF font verification, PDF embedding, Excel sheet totals, formula injection sanitization, and cross-user isolation
 
+### ✅ Completed — Phase 4A (AI Financial Assistant)
+- Official **`google-genai`** Python SDK integration from the Flask backend only (`GEMINI_API_KEY`, `GEMINI_MODEL` default `gemini-3.5-flash-lite`, never exposed to frontend)
+- All financial figures are calculated strictly in Python (`build_safe_financial_context`) and sent as an **anonymous numeric summary** — never email, password hash, full name, transaction notes, or other users' data
+- **Transparent rule-based fallback** when `GEMINI_API_KEY` is missing or the Gemini API fails/times out — clearly badged (`Gemini AI (<model>)` vs `Rule-Based Fallback` with honest reason) and never pretending fallback is Gemini
+- **Security & limits:** CSRF-protected `POST /api/assistant/ask`, `2–500` character input validation, per-user sliding-window rate limiter (`ASSISTANT_RATE_LIMIT_PER_MIN`, default `10/min`, HTTP `429` + `Retry-After`), 15s upstream timeout, and XSS-safe `textContent` chat rendering
+- Automated Phase 4A tests with mocked Gemini client verifying prompt PII/isolation safety, fallback on missing key & API failure, rate limiting, input bounds, CSRF, and key non-exposure
+
 ### ⏳ Not Yet Implemented (Planned Phases)
-- **Phase 4 (External Integrations — require API keys):** Smart Shopping Assistant (Google Maps Platform & merchant/product APIs), AI Financial Assistant (LLM API + transparent rule-based fallback), WhatsApp Notifications (Twilio or WhatsApp Business Platform), SMTP password reset emails
+- **Phase 4B (External Integrations — require API keys):** Smart Shopping Assistant (Google Maps Platform & merchant/product APIs), WhatsApp Notifications (Twilio or WhatsApp Business Platform), and SMTP password reset emails
 
 ---
 

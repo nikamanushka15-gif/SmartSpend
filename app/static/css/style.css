@@ -2420,3 +2420,169 @@ table.data-table tbody tr:hover {
         grid-template-columns: 1fr;
     }
 }
+
+/* ==========================================================================
+   Phase 4A — AI Financial Assistant
+   ========================================================================== */
+
+.assistant-layout {
+    display: grid;
+    grid-template-columns: 1.7fr 1fr;
+    gap: 18px;
+    align-items: start;
+}
+
+.assistant-chat-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 520px;
+    padding: 0;
+    overflow: hidden;
+}
+
+.assistant-messages {
+    flex: 1;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: 520px;
+    overflow-y: auto;
+}
+
+.chat-bubble {
+    max-width: 88%;
+    padding: 12px 15px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+
+.chat-bubble.bot {
+    align-self: flex-start;
+    background: var(--bg-input);
+    color: var(--text-primary);
+}
+
+.chat-bubble.user {
+    align-self: flex-end;
+    background: rgba(37, 99, 235, 0.18);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: var(--text-primary);
+}
+
+.chat-bubble.error {
+    align-self: flex-start;
+    background: var(--negative-soft);
+    border-color: rgba(248, 113, 113, 0.35);
+    color: var(--negative);
+}
+
+.chat-meta {
+    margin-bottom: 6px;
+}
+
+.chat-reason {
+    font-size: 11.5px;
+    color: var(--warning);
+    background: var(--warning-soft);
+    border: 1px solid rgba(251, 191, 36, 0.25);
+    border-radius: 6px;
+    padding: 5px 8px;
+    margin-bottom: 8px;
+}
+
+.chat-facts-list {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.assistant-form {
+    border-top: 1px solid var(--border);
+    padding: 14px 16px;
+    background: rgba(7, 13, 26, 0.35);
+}
+
+[data-theme="light"] .assistant-form {
+    background: #f8fafc;
+}
+
+.assistant-input-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+}
+
+.assistant-input-row textarea {
+    flex: 1;
+    min-height: 46px;
+    max-height: 140px;
+}
+
+.assistant-input-meta {
+    margin-top: 6px;
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.assistant-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.prompt-chips {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.prompt-chip {
+    text-align: left;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: all var(--transition);
+}
+
+.prompt-chip:hover {
+    border-color: var(--border-focus);
+    color: var(--text-primary);
+    background: var(--accent-soft);
+}
+
+.snapshot-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.snapshot-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.snapshot-row:last-child {
+    border-bottom: none;
+}
+
+@media (max-width: 1024px) {
+    .assistant-layout {
+        grid-template-columns: 1fr;
+    }
+}

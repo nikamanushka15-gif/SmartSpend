@@ -23,9 +23,3 @@ def _render_upcoming(key: str):
 @login_required
 def shopping():
     return _render_upcoming("shopping")
-
-
-@bp.route("/assistant")
-@login_required
-def assistant():
-    return _render_upcoming("assistant")

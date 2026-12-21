@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}AI Assistant{% endblock %}
+
+{% block topbar_actions %}
+{% if api_key_configured %}
+    <span class="badge badge-income" title="Gemini API key loaded on backend">
+        <i data-lucide="sparkles" style="width:13px; height:13px;"></i>
+        Gemini Ready ({{ model_name }})
+    </span>
+{% else %}
+    <span class="badge badge-warning" title="Set GEMINI_API_KEY in .env to enable Gemini AI">
+        <i data-lucide="cpu" style="width:13px; height:13px;"></i>
+        Fallback Mode (No API Key)
+    </span>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if not api_key_configured %}
+    <div class="alert alert-warning" style="margin-bottom: 18px;">
+        <i data-lucide="info"></i>
+        <span>
+            <strong>Gemini API is not connected.</strong>
+            Add <code>GEMINI_API_KEY</code> (and optional <code>GEMINI_MODEL={{ model_name }}</code>) to your <code>.env</code> file and restart the server.
+            In the meantime, the transparent <strong>rule-based fallback assistant</strong> answers accurately from your real database records.
+        </span>
+    </div>
+{% else %}
+    <div class="alert alert-info" style="margin-bottom: 18px;">
+        <i data-lucide="shield-check"></i>
+        <span>
+            <strong>Privacy protection active:</strong> SmartSpend calculates all figures in Python and sends only your anonymous numeric summary to Gemini (<code>{{ model_name }}</code>) — never your email, password, name, or another user's data.
+        </span>
+    </div>
+{% endif %}
+
+<div class="assistant-layout">
+    <!-- Chat Card -->
+    <section class="card assistant-chat-card" aria-label="AI financial assistant chat">
+        <div class="assistant-messages" id="assistantMessages" role="log" aria-live="polite">
+            <div class="chat-bubble bot">
+                <div class="chat-meta">
+                    <span class="badge badge-phase">SmartSpend Assistant</span>
+                </div>
+                <p style="white-space: pre-line;">Ask me anything about your finances for {{ context.month_label }}. Every figure is calculated directly from your SQLite database.</p>
+            </div>
+        </div>
+
+        <form id="assistantForm" class="assistant-form" novalidate>
+            <div class="assistant-input-row">
+                <textarea
+                    id="assistantInput"
+                    name="question"
+                    class="form-control"
+                    rows="2"
+                    maxlength="{{ max_question_len }}"
+                    placeholder="Ask e.g. 'How much did I spend this month?' (Enter to send)"
+                    required
+                ></textarea>
+                <button type="submit" class="btn btn-primary" id="assistantSendBtn">
+                    <i data-lucide="send"></i>
+                    <span>Ask</span>
+                </button>
+            </div>
+            <div class="assistant-input-meta">
+                <span class="field-hint">Limit: {{ rate_limit }} requests / minute · Max {{ max_question_len }} characters</span>
+                <span class="field-hint tabular" id="assistantCharCount">0 / {{ max_question_len }}</span>
+            </div>
+        </form>
+    </section>
+
+    <!-- Suggested Prompts & Live Data Snapshot -->
+    <aside class="assistant-sidebar">
+        <div class="card">
+            <h2 class="card-title" style="margin-bottom: 10px;">Suggested Questions</h2>
+            <div class="prompt-chips">
+                {% for prompt in suggested_questions %}
+                    <button type="button" class="prompt-chip" data-suggested-question="{{ prompt }}">
+                        {{ prompt }}
+                    </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 class="card-title" style="margin-bottom: 4px;">Summary Sent to Assistant</h2>
+            <p class="card-subtitle" style="margin-bottom: 12px;">Anonymous numeric snapshot for {{ context.month_label }} (no PII)</p>
+            <div class="snapshot-list tabular">
+                <div class="snapshot-row"><span>Month Income</span><strong class="text-positive">{{ context.month_income | money }}</strong></div>
+                <div class="snapshot-row"><span>Month Expenses</span><strong class="text-negative">{{ context.month_expenses | money }}</strong></div>
+                <div class="snapshot-row"><span>Month Savings</span><strong>{{ context.month_savings | money }}</strong></div>
+                <div class="snapshot-row"><span>Active Budgets</span><strong>{{ context.budgets_this_month | length }}</strong></div>
+                <div class="snapshot-row"><span>Savings Goals</span><strong>{{ context.savings_goals | length }}</strong></div>
+            </div>
+        </div>
+    </aside>
+</div>
+
+<script>
+    window.SMARTSPEND_ASSISTANT_MAX_LEN = {{ max_question_len | tojson }};
+</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/assistant.js', v=static_version) }}" defer></script>
+{% endblock %}
