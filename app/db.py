@@ -96,6 +96,136 @@ MIGRATIONS: list[tuple[int, str, str]] = [
             ON savings_contributions (user_id, contribution_date DESC);
         """,
     ),
+    (
+        4,
+        "phase3a_recurring_and_splits",
+        """
+        CREATE TABLE IF NOT EXISTS recurring_expenses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            category_id INTEGER,
+            title TEXT NOT NULL,
+            amount REAL NOT NULL CHECK (amount > 0),
+            category_name TEXT NOT NULL,
+            payment_method TEXT NOT NULL DEFAULT 'UPI',
+            frequency TEXT NOT NULL CHECK (frequency IN ('daily', 'weekly', 'monthly', 'yearly')),
+            start_date TEXT NOT NULL,
+            next_due_date TEXT NOT NULL,
+            anchor_day INTEGER NOT NULL CHECK (anchor_day >= 1 AND anchor_day <= 31),
+            reminder_days_before INTEGER NOT NULL DEFAULT 2 CHECK (reminder_days_before >= 0 AND reminder_days_before <= 30),
+            status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'cancelled')),
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+            FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_recurring_user_status_due
+            ON recurring_expenses (user_id, status, next_due_date);
+
+        CREATE TABLE IF NOT EXISTS recurring_occurrences (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            recurring_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            due_date TEXT NOT NULL,
+            transaction_id INTEGER,
+            amount REAL NOT NULL CHECK (amount > 0),
+            processed_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (recurring_id) REFERENCES recurring_expenses (id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+            FOREIGN KEY (transaction_id) REFERENCES transactions (id) ON DELETE SET NULL
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_recurring_occ_unique
+            ON recurring_occurrences (recurring_id, due_date);
+
+        CREATE INDEX IF NOT EXISTS idx_recurring_occ_user
+            ON recurring_occurrences (user_id, due_date DESC);
+
+        CREATE TABLE IF NOT EXISTS expense_groups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_expense_groups_user
+            ON expense_groups (user_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS group_members (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            contact TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (group_id) REFERENCES expense_groups (id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_group_members_unique_name
+            ON group_members (group_id, lower(name));
+
+        CREATE INDEX IF NOT EXISTS idx_group_members_user
+            ON group_members (user_id, group_id);
+
+        CREATE TABLE IF NOT EXISTS split_expenses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            paid_by_member_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            amount REAL NOT NULL CHECK (amount > 0),
+            split_type TEXT NOT NULL CHECK (split_type IN ('equal', 'custom')),
+            expense_date TEXT NOT NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (group_id) REFERENCES expense_groups (id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+            FOREIGN KEY (paid_by_member_id) REFERENCES group_members (id) ON DELETE RESTRICT
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_split_expenses_group_date
+            ON split_expenses (group_id, expense_date DESC, id DESC);
+
+        CREATE TABLE IF NOT EXISTS expense_shares (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            split_expense_id INTEGER NOT NULL,
+            member_id INTEGER NOT NULL,
+            share_amount REAL NOT NULL CHECK (share_amount >= 0),
+            FOREIGN KEY (split_expense_id) REFERENCES split_expenses (id) ON DELETE CASCADE,
+            FOREIGN KEY (member_id) REFERENCES group_members (id) ON DELETE RESTRICT
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_expense_shares_unique
+            ON expense_shares (split_expense_id, member_id);
+
+        CREATE TABLE IF NOT EXISTS settlements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            from_member_id INTEGER NOT NULL,
+            to_member_id INTEGER NOT NULL,
+            amount REAL NOT NULL CHECK (amount > 0),
+            settlement_date TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            is_settled INTEGER NOT NULL DEFAULT 1 CHECK (is_settled IN (0, 1)),
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            CHECK (from_member_id != to_member_id),
+            FOREIGN KEY (group_id) REFERENCES expense_groups (id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+            FOREIGN KEY (from_member_id) REFERENCES group_members (id) ON DELETE RESTRICT,
+            FOREIGN KEY (to_member_id) REFERENCES group_members (id) ON DELETE RESTRICT
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_settlements_group_date
+            ON settlements (group_id, settlement_date DESC, id DESC);
+        """,
+    ),
 ]
 
 

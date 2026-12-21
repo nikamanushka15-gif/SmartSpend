@@ -286,4 +286,4 @@ def test_safe_migration_phase2a_to_phase2b_preserves_data(tmp_path):
         assert db.execute("SELECT title FROM transactions WHERE id = 1").fetchone()["title"] == "Kept Expense"
         assert db.execute("SELECT name FROM budgets WHERE id = 1").fetchone()["name"] == "Kept Budget"
         versions = [r["version"] for r in db.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        assert versions == [1, 2, 3]
+        assert {1, 2, 3}.issubset(versions)

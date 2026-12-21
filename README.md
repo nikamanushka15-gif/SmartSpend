@@ -25,6 +25,8 @@ SmartSpent/
 │   │   ├── budgets.py           # Budget progress math & deduplicated threshold alerts
 │   │   ├── savings.py           # Savings goals & contributions progress calculations
 │   │   ├── analytics.py         # Date-range aggregations, weekly buckets & month comparison
+│   │   ├── recurring.py         # Month-end safe recurrence & duplicate-proof generation
+│   │   ├── splits.py            # Exact paise splits, balances & greedy settlements
 │   │   └── notifications.py     # In-app notification center queries & read/clear ops
 │   ├── routes/
 │   │   ├── __init__.py
@@ -34,6 +36,8 @@ SmartSpent/
 │   │   ├── budgets.py           # Monthly overall & category-wise budgets CRUD + API
 │   │   ├── savings.py           # Savings goals & contributions CRUD + API
 │   │   ├── analytics.py         # Analytics page & /api/analytics/data endpoint
+│   │   ├── recurring.py         # Recurring schedules CRUD, pause/resume/cancel & processor
+│   │   ├── splits.py            # Expense groups, members, splits, balances & settlements
 │   │   ├── notifications.py     # Notification center (filter, mark read, clear)
 │   │   ├── settings.py          # Profile, password change, currency, date format, theme
 │   │   └── pages.py             # Honest roadmap pages for remaining upcoming modules
@@ -45,6 +49,8 @@ SmartSpent/
 │   │       ├── budgets.js       # Add/edit/delete budget modal UX
 │   │       ├── savings.js       # Savings goal & contribution modal UX
 │   │       ├── analytics.js     # Chart.js analytics visualizations from /api/analytics/data
+│   │       ├── recurring.js     # Recurring schedule modal UX
+│   │       ├── splits.js        # Equal/custom split preview & quick-settle modal UX
 │   │       └── dashboard.js     # Chart.js visualizations from /api/dashboard/charts
 │   └── templates/
 │       ├── analytics/
@@ -55,8 +61,10 @@ SmartSpent/
 │       ├── dashboard/
 │       ├── notifications/
 │       ├── pages/
+│       ├── recurring/
 │       ├── savings/
 │       ├── settings/
+│       ├── splits/
 │       ├── transactions/
 │       └── errors/
 ├── tests/
@@ -65,7 +73,8 @@ SmartSpent/
 │   ├── test_transactions.py
 │   ├── test_dashboard.py
 │   ├── test_phase2a.py
-│   └── test_phase2b.py
+│   ├── test_phase2b.py
+│   └── test_phase3a.py
 ├── instance/                    # Gitignored runtime SQLite DB (created automatically)
 ├── .env.example                 # Safe template of environment variables
 ├── .gitignore
@@ -133,7 +142,7 @@ SmartSpent/
 - Full Expense Management (Add, Edit, Delete, Search, Category/Payment/Date filter, Sort)
 - Custom Expense Category creation & safe deletion (preserves snapshot labels on historical transactions)
 - Unified Transactions page with live filtered summary strip and dedicated Search & Filter panels (with Payment Method filter & Title A–Z sort across all three pages)
-- Automated pytest suite (`28` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
+- Automated pytest suite (`33` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
 
 ### ✅ Completed — Phase 2A (Budgets, Notifications & Settings)
 - Safe versioned SQLite migration system (`schema_migrations` table + `flask migrate-db` CLI) preserving existing Phase 1 data
@@ -171,8 +180,22 @@ SmartSpent/
   - Theme-aware chart styling across Dark Navy, Midnight Slate, and Light Studio themes
 - Automated Phase 2B tests covering goals CRUD, contributions, exact progress math, dashboard integration, date-range analytics, swapped dates, previous month comparison, cross-user isolation, and Phase 2A → 2B migration safety
 
+### ✅ Completed — Phase 3A (Recurring Expenses & Split Expenses)
+- Safe versioned migration `4` (`phase3a_recurring_and_splits`) adding `recurring_expenses`, `recurring_occurrences`, `expense_groups`, `group_members`, `split_expenses`, `expense_shares`, and `settlements` while preserving all existing data
+- **Recurring Expenses** (`/recurring`):
+  - Daily, weekly, monthly (anchor-day preserved across Feb/30-day months), and yearly (leap-day safe) schedules
+  - Create, edit, pause, resume, cancel, delete schedule (keeps past generated transactions)
+  - Hard duplicate prevention via `UNIQUE(recurring_id, due_date)` in `recurring_occurrences` — reserves the occurrence row before inserting into `transactions`
+  - Deduplicated upcoming payment reminders sent to the Notification Center & automatic budget threshold sync on generated expenses
+  - Expandable processed occurrence history per schedule
+- **Split Expenses** (`/splits` & `/splits/groups/<id>`):
+  - Expense groups, participants (duplicate guard & safe delete blocking when referenced), and safe FK-ordered group deletion
+  - Equal split (integer paise remainder distribution so shares sum exactly to total) and custom share split (strict exact-total validation with live sum preview)
+  - Per-member net balances, greedy **Who Owes Whom** transfer suggestions, and settlements with Pending ↔ Settled toggle
+- Automated Phase 3A tests covering month-end/leap-year math, rewind-retry duplicate prevention, pause/cancel guards, reminders, exact splits, custom share mismatch rejection, pending vs settled balances, cross-user isolation, and Phase 2B → 3A migration safety
+
 ### ⏳ Not Yet Implemented (Planned Phases)
-- **Phase 3:** Recurring Expenses (schedules + duplicate-safe occurrence tracking), Split Expenses (groups, equal/custom shares, settlements), Financial Calendar (month/week/day views), PDF (ReportLab) & Excel (OpenPyXL) report exports
+- **Phase 3B:** Financial Calendar (month/week/day views), PDF (ReportLab) & Excel (OpenPyXL) report exports
 - **Phase 4 (External Integrations — require API keys):** Smart Shopping Assistant (Google Maps Platform & merchant/product APIs), AI Financial Assistant (LLM API + transparent rule-based fallback), WhatsApp Notifications (Twilio or WhatsApp Business Platform), SMTP password reset emails
 
 ---

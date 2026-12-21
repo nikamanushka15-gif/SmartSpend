@@ -19,18 +19,6 @@ def _render_upcoming(key: str):
     )
 
 
-@bp.route("/recurring")
-@login_required
-def recurring():
-    return _render_upcoming("recurring")
-
-
-@bp.route("/splits")
-@login_required
-def splits():
-    return _render_upcoming("splits")
-
-
 @bp.route("/calendar")
 @login_required
 def calendar():

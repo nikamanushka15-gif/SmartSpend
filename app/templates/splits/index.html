@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Split Expenses{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-primary btn-sm" data-open-modal="groupModal">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">New Group</span>
+</button>
+{% endblock %}
+
+{% block content %}
+{% if groups %}
+    <section class="budget-grid" aria-label="Expense groups">
+        {% for g in groups %}
+        <article class="card budget-card">
+            <div class="budget-card-header">
+                <div class="budget-title-group">
+                    <span class="kpi-icon blue" aria-hidden="true"><i data-lucide="users"></i></span>
+                    <div>
+                        <h2 class="card-title">{{ g.name }}</h2>
+                        <p class="card-subtitle">{{ g.description or 'Shared expense group' }}</p>
+                    </div>
+                </div>
+                <span class="badge">{{ g.member_count }} member{{ '' if g.member_count == 1 else 's' }}</span>
+            </div>
+
+            <div class="budget-progress-meta">
+                <span class="tabular" style="font-size: 18px; font-weight: 700;">{{ g.total_spent | money }}</span>
+                <span class="text-muted" style="font-size: 12.5px;">total shared expenses</span>
+            </div>
+
+            <div class="budget-footer">
+                <a href="{{ url_for('splits.group_detail', group_id=g.id) }}" class="btn btn-primary btn-sm">
+                    Open Group <i data-lucide="arrow-right"></i>
+                </a>
+                <form method="POST" action="{{ url_for('splits.delete_group', group_id=g.id) }}" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-ghost btn-sm" title="Delete group" aria-label="Delete {{ g.name }}" onclick="return confirm('Delete this group and all its shared expenses?');">
+                        <i data-lucide="trash-2"></i>
+                    </button>
+                </form>
+            </div>
+        </article>
+        {% endfor %}
+    </section>
+{% else %}
+    <div class="card">
+        <div class="empty-state">
+            <div class="empty-icon"><i data-lucide="users"></i></div>
+            <p class="empty-title">No expense groups yet</p>
+            <p class="empty-desc">Create a group for roommates, trips, or outings to split bills equally or with custom shares and track exactly who owes whom.</p>
+            <button type="button" class="btn btn-primary btn-sm" data-open-modal="groupModal">
+                <i data-lucide="plus"></i> Create Your First Group
+            </button>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block modals %}
+<div class="modal-overlay" id="groupModal" role="dialog" aria-modal="true" aria-labelledby="groupModalTitle">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h2 class="modal-title" id="groupModalTitle">Create Expense Group</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <form method="POST" action="{{ url_for('splits.add_group') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-body">
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <label for="groupName" class="form-label">Group Name</label>
+                    <input type="text" id="groupName" name="name" class="form-control" placeholder="e.g., Flat 302, Goa Trip" minlength="2" maxlength="80" required>
+                </div>
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <label for="groupDesc" class="form-label">Description (optional)</label>
+                    <input type="text" id="groupDesc" name="description" class="form-control" placeholder="Shared monthly bills and groceries" maxlength="250">
+                </div>
+                <div class="form-group">
+                    <label for="groupMembers" class="form-label">Initial Participants (optional, comma-separated)</label>
+                    <input type="text" id="groupMembers" name="initial_members" class="form-control" placeholder="e.g., You, Riya, Kabir">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Create Group</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

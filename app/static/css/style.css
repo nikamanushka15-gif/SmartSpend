@@ -2169,3 +2169,57 @@ table.data-table tbody tr:hover {
         grid-template-columns: 1fr;
     }
 }
+
+/* ==========================================================================
+   Phase 3A — Recurring Expenses & Split Expenses
+   ========================================================================== */
+
+.rec-cancelled {
+    opacity: 0.72;
+}
+
+.rec-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+}
+
+.split-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.split-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 13px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+}
+
+.split-panel {
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+}
+
+.split-check-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.split-check-item {
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+}

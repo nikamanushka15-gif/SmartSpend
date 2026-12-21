@@ -29,6 +29,8 @@ def _compute_static_version(app: Flask) -> str:
         "js/budgets.js",
         "js/savings.js",
         "js/analytics.js",
+        "js/recurring.js",
+        "js/splits.js",
     ):
         full = os.path.join(static_dir, rel)
         try:
@@ -167,6 +169,8 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     from app.routes.budgets import bp as budgets_bp
     from app.routes.savings import bp as savings_bp
     from app.routes.analytics import bp as analytics_bp
+    from app.routes.recurring import bp as recurring_bp
+    from app.routes.splits import bp as splits_bp
     from app.routes.notifications import bp as notifications_bp
     from app.routes.settings import bp as settings_bp
     from app.routes.pages import bp as pages_bp
@@ -177,6 +181,8 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     app.register_blueprint(budgets_bp)
     app.register_blueprint(savings_bp)
     app.register_blueprint(analytics_bp)
+    app.register_blueprint(recurring_bp)
+    app.register_blueprint(splits_bp)
     app.register_blueprint(notifications_bp)
     app.register_blueprint(settings_bp)
     app.register_blueprint(pages_bp)

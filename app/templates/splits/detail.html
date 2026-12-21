@@ -1,0 +1,471 @@
+{% extends "base.html" %}
+{% block title %}{{ detail.group.name }} — Split Expenses{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('splits.index') }}" class="btn btn-secondary btn-sm">
+    <i data-lucide="arrow-left"></i>
+    <span class="btn-label">All Groups</span>
+</a>
+{% if detail.members | length >= 2 %}
+<button type="button" class="btn btn-secondary btn-sm" data-open-modal="settlementModal">
+    <i data-lucide="handshake"></i>
+    <span class="btn-label">Settle Up</span>
+</button>
+<button type="button" class="btn btn-primary btn-sm" data-open-modal="splitExpenseModal">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">Add Shared Expense</span>
+</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="summary-strip" aria-label="Group summary">
+    <div class="strip-item">
+        <span class="strip-label">Total Group Spending</span>
+        <span class="strip-value text-accent">{{ detail.total_spent | money }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Participants</span>
+        <span class="strip-value">{{ detail.members | length }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Pending Settlements</span>
+        <span class="strip-value {% if detail.pending_settlements_count > 0 %}text-warning{% else %}text-positive{% endif %}">
+            {{ detail.pending_settlements_count }}
+        </span>
+    </div>
+</section>
+
+<!-- Participants & Who Owes Whom -->
+<section class="analytics-grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Participants &amp; Balances</h2>
+                <p class="card-subtitle">Positive = owed money · Negative = owes money</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-open-modal="memberModal">
+                <i data-lucide="user-plus"></i> Add
+            </button>
+        </div>
+
+        {% if detail.balances %}
+            <div class="split-list">
+                {% for b in detail.balances %}
+                <div class="split-row">
+                    <div>
+                        <strong style="color: var(--text-primary);">{{ b.name }}</strong>
+                        {% if b.contact %}
+                            <span class="text-muted" style="font-size: 11.5px; display: block;">{{ b.contact }}</span>
+                        {% endif %}
+                        <span class="text-muted tabular" style="font-size: 11.5px;">
+                            Paid {{ b.total_paid | money }} · Share {{ b.total_share | money }}
+                        </span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        {% if b.net_balance > 0 %}
+                            <span class="badge badge-income tabular">+{{ b.net_balance | money }}</span>
+                        {% elif b.net_balance < 0 %}
+                            <span class="badge badge-expense tabular">{{ b.net_balance | money }}</span>
+                        {% else %}
+                            <span class="badge tabular">Settled</span>
+                        {% endif %}
+                        <form method="POST" action="{{ url_for('splits.delete_member', group_id=detail.group.id, member_id=b.member_id) }}" style="margin:0;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-ghost btn-sm" title="Remove participant" aria-label="Remove {{ b.name }}">
+                                <i data-lucide="x"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state compact">
+                <p class="empty-title">Add participants to start splitting</p>
+                <p class="empty-desc">Add at least two members before logging shared expenses.</p>
+                <button type="button" class="btn btn-primary btn-sm" data-open-modal="memberModal">
+                    <i data-lucide="user-plus"></i> Add Participant
+                </button>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Who Owes Whom</h2>
+                <p class="card-subtitle">Minimal transfers to settle all pending balances</p>
+            </div>
+        </div>
+
+        {% if detail.transfers %}
+            <div class="split-list">
+                {% for t in detail.transfers %}
+                <div class="split-row">
+                    <div style="font-size: 13.5px;">
+                        <strong class="text-negative">{{ t.from_name }}</strong>
+                        <span class="text-muted"> owes </span>
+                        <strong class="text-positive">{{ t.to_name }}</strong>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <strong class="tabular">{{ t.amount | money }}</strong>
+                        <button
+                            type="button"
+                            class="btn btn-secondary btn-sm"
+                            data-quick-settle
+                            data-from="{{ t.from_member_id }}"
+                            data-to="{{ t.to_member_id }}"
+                            data-amount="{{ '%.2f' % t.amount }}"
+                        >
+                            Settle
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state compact">
+                <div class="empty-icon"><i data-lucide="check-circle-2"></i></div>
+                <p class="empty-title">All settled up</p>
+                <p class="empty-desc">No pending debts between group participants.</p>
+            </div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Shared Expenses History -->
+<div class="card" style="margin-bottom: 18px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Shared Expenses</h2>
+            <p class="card-subtitle">Equal or custom splits with verified share totals</p>
+        </div>
+        {% if detail.members | length >= 2 %}
+        <button type="button" class="btn btn-primary btn-sm" data-open-modal="splitExpenseModal">
+            <i data-lucide="plus"></i> Add Shared Expense
+        </button>
+        {% endif %}
+    </div>
+
+    {% if detail.expenses %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Paid By</th>
+                        <th>Split</th>
+                        <th>Date</th>
+                        <th style="text-align:right;">Total</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for e in detail.expenses %}
+                    <tr>
+                        <td>
+                            <div class="tx-title-cell">
+                                <span class="tx-title">{{ e.title }}</span>
+                                <span class="tx-notes">
+                                    {% for sh in e.shares %}
+                                        {{ sh.member_name }}: {{ sh.share_amount | money }}{% if not loop.last %} · {% endif %}
+                                    {% endfor %}
+                                </span>
+                            </div>
+                        </td>
+                        <td><span class="badge">{{ e.paid_by_name }}</span></td>
+                        <td><span class="badge badge-phase">{{ e.split_type | capitalize }}</span></td>
+                        <td class="text-secondary tabular">{{ e.expense_date | fmt_date }}</td>
+                        <td style="text-align:right;" class="tabular"><strong>{{ e.amount | money }}</strong></td>
+                        <td style="text-align:right;">
+                            <form method="POST" action="{{ url_for('splits.delete_expense', group_id=detail.group.id, expense_id=e.id) }}" style="margin:0;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-ghost btn-sm" aria-label="Delete {{ e.title }}" onclick="return confirm('Delete this shared expense?');">
+                                    <i data-lucide="trash-2"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state compact">
+            <p class="empty-title">No shared expenses yet</p>
+            <p class="empty-desc">
+                {% if detail.members | length < 2 %}
+                    Add at least 2 participants to start splitting expenses.
+                {% else %}
+                    Click "Add Shared Expense" to split a bill equally or with custom shares.
+                {% endif %}
+            </p>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Settlements History -->
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Settlements</h2>
+            <p class="card-subtitle">Only settlements marked as Settled adjust pending balances</p>
+        </div>
+        {% if detail.members | length >= 2 %}
+        <button type="button" class="btn btn-secondary btn-sm" data-open-modal="settlementModal">
+            <i data-lucide="handshake"></i> Record Settlement
+        </button>
+        {% endif %}
+    </div>
+
+    {% if detail.settlements %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Payment</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th style="text-align:right;">Amount</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in detail.settlements %}
+                    <tr>
+                        <td>
+                            <div class="tx-title-cell">
+                                <span class="tx-title">{{ s.from_name }} → {{ s.to_name }}</span>
+                                {% if s.note %}
+                                    <span class="tx-notes">{{ s.note }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="text-secondary tabular">{{ s.settlement_date | fmt_date }}</td>
+                        <td>
+                            {% if s.is_settled %}
+                                <span class="badge badge-income">Settled</span>
+                            {% else %}
+                                <span class="badge badge-warning">Pending</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align:right;" class="tabular"><strong>{{ s.amount | money }}</strong></td>
+                        <td style="text-align:right;">
+                            <div class="row-actions">
+                                <form method="POST" action="{{ url_for('splits.toggle_settlement', group_id=detail.group.id, settlement_id=s.id) }}" style="margin:0;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-secondary btn-sm">
+                                        {{ 'Mark Pending' if s.is_settled else 'Mark Settled' }}
+                                    </button>
+                                </form>
+                                <form method="POST" action="{{ url_for('splits.delete_settlement', group_id=detail.group.id, settlement_id=s.id) }}" style="margin:0;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-ghost btn-sm" aria-label="Delete settlement">
+                                        <i data-lucide="trash-2"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state compact">
+            <p class="empty-title">No settlements recorded yet</p>
+            <p class="empty-desc">Use the "Settle" button next to any balance above to record payments.</p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block modals %}
+<!-- Add Participant Modal -->
+<div class="modal-overlay" id="memberModal" role="dialog" aria-modal="true" aria-labelledby="memberModalTitle">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h2 class="modal-title" id="memberModalTitle">Add Participant</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <form method="POST" action="{{ url_for('splits.add_member', group_id=detail.group.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-body">
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <label for="memberName" class="form-label">Name</label>
+                    <input type="text" id="memberName" name="name" class="form-control" placeholder="e.g., Riya" maxlength="60" required>
+                </div>
+                <div class="form-group">
+                    <label for="memberContact" class="form-label">Email or Phone (optional)</label>
+                    <input type="text" id="memberContact" name="contact" class="form-control" placeholder="Optional reference" maxlength="100">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Add Participant</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if detail.members | length >= 2 %}
+<!-- Add Shared Expense Modal -->
+<div class="modal-overlay" id="splitExpenseModal" role="dialog" aria-modal="true" aria-labelledby="splitExpTitle">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h2 class="modal-title" id="splitExpTitle">Add Shared Expense</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <form method="POST" action="{{ url_for('splits.add_expense', group_id=detail.group.id) }}" id="splitExpenseForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="split_type" id="splitTypeInput" value="equal">
+
+            <div class="modal-body">
+                <div class="form-grid" style="margin-bottom: 14px;">
+                    <div class="form-group span-2">
+                        <label for="splitTitle" class="form-label">Title</label>
+                        <input type="text" id="splitTitle" name="title" class="form-control" placeholder="e.g., Dinner, Electricity Bill" minlength="2" maxlength="120" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="splitAmount" class="form-label">Total Amount ({{ currency_symbol }})</label>
+                        <input type="number" id="splitAmount" name="amount" class="form-control tabular" placeholder="0.00" step="0.01" min="0.01" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="splitDate" class="form-label">Date</label>
+                        <input type="date" id="splitDate" name="expense_date" class="form-control" value="{{ today_iso }}" required>
+                    </div>
+                    <div class="form-group span-2">
+                        <label for="splitPayer" class="form-label">Paid By</label>
+                        <select id="splitPayer" name="paid_by_member_id" class="form-control" required>
+                            {% for m in detail.members %}
+                                <option value="{{ m.id }}">{{ m.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <span class="form-label">Split Method</span>
+                    <div class="segmented">
+                        <button type="button" id="splitEqualBtn" class="active-income">Equal Split</button>
+                        <button type="button" id="splitCustomBtn">Custom Shares</button>
+                    </div>
+                </div>
+
+                <!-- Equal Split Checkboxes -->
+                <div id="equalSplitPanel" class="split-panel">
+                    <span class="form-label" style="display:block; margin-bottom: 8px;">Select participants:</span>
+                    <div class="split-check-grid">
+                        {% for m in detail.members %}
+                        <label class="checkbox-label split-check-item">
+                            <input type="checkbox" name="equal_members" value="{{ m.id }}" checked>
+                            <span>{{ m.name }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Custom Shares Inputs -->
+                <div id="customSplitPanel" class="split-panel" style="display:none;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
+                        <span class="form-label">Enter exact share per participant ({{ currency_symbol }}):</span>
+                        <span id="customShareTotalHint" class="tabular field-hint">Sum: 0.00</span>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:8px;">
+                        {% for m in detail.members %}
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                            <label for="customShare_{{ m.id }}" style="font-size:13px;">{{ m.name }}</label>
+                            <input
+                                type="number"
+                                id="customShare_{{ m.id }}"
+                                name="custom_share_{{ m.id }}"
+                                class="form-control tabular custom-share-input"
+                                style="width: 140px;"
+                                placeholder="0.00"
+                                step="0.01"
+                                min="0"
+                            >
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 14px;">
+                    <label for="splitNotes" class="form-label">Notes (optional)</label>
+                    <input type="text" id="splitNotes" name="notes" class="form-control" maxlength="300" placeholder="Optional details">
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Shared Expense</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Record Settlement Modal -->
+<div class="modal-overlay" id="settlementModal" role="dialog" aria-modal="true" aria-labelledby="settleModalTitle">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h2 class="modal-title" id="settleModalTitle">Record Settlement</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <form method="POST" action="{{ url_for('splits.add_settlement', group_id=detail.group.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-body">
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label for="settleFrom" class="form-label">From (Payer)</label>
+                    <select id="settleFrom" name="from_member_id" class="form-control" required>
+                        {% for m in detail.members %}
+                            <option value="{{ m.id }}">{{ m.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label for="settleTo" class="form-label">To (Recipient)</label>
+                    <select id="settleTo" name="to_member_id" class="form-control" required>
+                        {% for m in detail.members %}
+                            <option value="{{ m.id }}" {% if loop.index == 2 %}selected{% endif %}>{{ m.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-grid" style="margin-bottom: 12px;">
+                    <div class="form-group">
+                        <label for="settleAmount" class="form-label">Amount ({{ currency_symbol }})</label>
+                        <input type="number" id="settleAmount" name="amount" class="form-control tabular" step="0.01" min="0.01" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="settleDate" class="form-label">Date</label>
+                        <input type="date" id="settleDate" name="settlement_date" class="form-control" value="{{ today_iso }}" required>
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label for="settleNote" class="form-label">Note (optional)</label>
+                    <input type="text" id="settleNote" name="note" class="form-control" maxlength="200" placeholder="e.g., Paid via UPI">
+                </div>
+                <label class="checkbox-label">
+                    <input type="checkbox" name="is_settled" checked>
+                    <span>Mark as settled immediately</span>
+                </label>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Settlement</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/splits.js', v=static_version) }}" defer></script>
+{% endblock %}
