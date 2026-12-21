@@ -23,24 +23,31 @@ SmartSpent/
 │   │   ├── __init__.py
 │   │   ├── finance.py           # User-scoped calculations, queries, charts & insights
 │   │   ├── budgets.py           # Budget progress math & deduplicated threshold alerts
+│   │   ├── savings.py           # Savings goals & contributions progress calculations
+│   │   ├── analytics.py         # Date-range aggregations, weekly buckets & month comparison
 │   │   └── notifications.py     # In-app notification center queries & read/clear ops
 │   ├── routes/
 │   │   ├── __init__.py
 │   │   ├── auth.py              # Register, login, logout, forgot-password status
-│   │   ├── dashboard.py         # Dashboard page, budgets widget & /api/dashboard/charts
+│   │   ├── dashboard.py         # Dashboard page, budgets/goals widgets & /api/dashboard/charts
 │   │   ├── transactions.py      # Transactions, Income, Expenses & custom categories CRUD
 │   │   ├── budgets.py           # Monthly overall & category-wise budgets CRUD + API
+│   │   ├── savings.py           # Savings goals & contributions CRUD + API
+│   │   ├── analytics.py         # Analytics page & /api/analytics/data endpoint
 │   │   ├── notifications.py     # Notification center (filter, mark read, clear)
 │   │   ├── settings.py          # Profile, password change, currency, date format, theme
 │   │   └── pages.py             # Honest roadmap pages for remaining upcoming modules
 │   ├── static/
 │   │   ├── css/style.css        # Fintech SaaS design system (Dark Navy, Midnight, Light themes)
 │   │   └── js/
-│   │       ├── app.js           # Sidebar drawer, modals, alerts, password & theme toggles
+│   │       ├── app.js           # Sidebar toggle, modals, alerts, password & theme toggles
 │   │       ├── transactions.js  # Add/edit/delete transaction & color picker UX
 │   │       ├── budgets.js       # Add/edit/delete budget modal UX
+│   │       ├── savings.js       # Savings goal & contribution modal UX
+│   │       ├── analytics.js     # Chart.js analytics visualizations from /api/analytics/data
 │   │       └── dashboard.js     # Chart.js visualizations from /api/dashboard/charts
 │   └── templates/
+│       ├── analytics/
 │       ├── base.html
 │       ├── auth/
 │       ├── budgets/
@@ -48,6 +55,7 @@ SmartSpent/
 │       ├── dashboard/
 │       ├── notifications/
 │       ├── pages/
+│       ├── savings/
 │       ├── settings/
 │       ├── transactions/
 │       └── errors/
@@ -56,7 +64,8 @@ SmartSpent/
 │   ├── test_auth.py
 │   ├── test_transactions.py
 │   ├── test_dashboard.py
-│   └── test_phase2a.py
+│   ├── test_phase2a.py
+│   └── test_phase2b.py
 ├── instance/                    # Gitignored runtime SQLite DB (created automatically)
 ├── .env.example                 # Safe template of environment variables
 ├── .gitignore
@@ -124,7 +133,7 @@ SmartSpent/
 - Full Expense Management (Add, Edit, Delete, Search, Category/Payment/Date filter, Sort)
 - Custom Expense Category creation & safe deletion (preserves snapshot labels on historical transactions)
 - Unified Transactions page with live filtered summary strip and dedicated Search & Filter panels (with Payment Method filter & Title A–Z sort across all three pages)
-- Automated pytest suite (`23` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
+- Automated pytest suite (`28` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
 
 ### ✅ Completed — Phase 2A (Budgets, Notifications & Settings)
 - Safe versioned SQLite migration system (`schema_migrations` table + `flask migrate-db` CLI) preserving existing Phase 1 data
@@ -146,8 +155,23 @@ SmartSpent/
   - Theme preference (`Dark Navy`, `Midnight Slate`, `Light Studio`) applied dynamically via `data-theme`
 - Automated Phase 2A pytest suite covering CRUD, exact 79.99%/80%/100%/105%/125% thresholds, deduplication, notification actions, settings flows, cross-user isolation, and legacy Phase 1 → Phase 2A migration safety
 
+### ✅ Completed — Phase 2B (Savings Goals & Analytics)
+- Safe versioned migration `3` (`phase2b_savings_goals`) adding `savings_goals` and `savings_contributions` with foreign keys (`ON DELETE CASCADE`) and indexes while preserving all existing Phase 1 & Phase 2A data
+- **Savings Goals** (`/savings`):
+  - Create, edit, and delete named goals with target amount, optional target date, and notes
+  - Add and remove individual contributions stored in `savings_contributions`
+  - Exact `Decimal`-based `saved`, `remaining`, `percentage`, `Goal Reached` status, visual progress bar, and collapsible contribution history
+  - Connected directly to the Dashboard's **Savings Progress** card
+- **Analytics** (`/analytics` & `/api/analytics/data`):
+  - Powered strictly by the logged-in user's SQLite transactions (with honest empty states when no data exists)
+  - Custom date-range filter (`From Date`, `To Date`) plus quick presets (`Last 30 Days`, `This Month`, `3 Months`, `6 Months`, `This Year`, `All Time`)
+  - Period KPI cards including **Highest Spending Category**
+  - **Previous Month Comparison** (current vs previous calendar month for income, expenses, and net savings)
+  - Real Chart.js visualizations: **Monthly Income**, **Monthly Expenses**, **Income vs Expenses & Net Savings**, **Category-wise Expenses Pie Chart**, and **Weekly Spending** (Monday-start week buckets)
+  - Theme-aware chart styling across Dark Navy, Midnight Slate, and Light Studio themes
+- Automated Phase 2B tests covering goals CRUD, contributions, exact progress math, dashboard integration, date-range analytics, swapped dates, previous month comparison, cross-user isolation, and Phase 2A → 2B migration safety
+
 ### ⏳ Not Yet Implemented (Planned Phases)
-- **Phase 2B:** Full Analytics page & Savings Goals (targets, contributions, visual progress)
 - **Phase 3:** Recurring Expenses (schedules + duplicate-safe occurrence tracking), Split Expenses (groups, equal/custom shares, settlements), Financial Calendar (month/week/day views), PDF (ReportLab) & Excel (OpenPyXL) report exports
 - **Phase 4 (External Integrations — require API keys):** Smart Shopping Assistant (Google Maps Platform & merchant/product APIs), AI Financial Assistant (LLM API + transparent rule-based fallback), WhatsApp Notifications (Twilio or WhatsApp Business Platform), SMTP password reset emails
 

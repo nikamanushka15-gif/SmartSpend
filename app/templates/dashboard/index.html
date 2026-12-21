@@ -288,14 +288,39 @@
                 <h2 class="card-title">Savings Progress</h2>
                 <p class="card-subtitle">Track named financial goals</p>
             </div>
-            <span class="badge badge-phase">Phase 2</span>
+            <a href="{{ url_for('savings.index') }}" class="btn btn-secondary btn-sm">Manage</a>
         </div>
-        <div class="empty-state compact">
-            <div class="empty-icon"><i data-lucide="piggy-bank"></i></div>
-            <p class="empty-title">Savings goals coming in Phase 2</p>
-            <p class="empty-desc">Set target amounts, deadlines, and log goal contributions once the Savings module is built.</p>
-            <a href="{{ url_for('pages.savings') }}" class="btn btn-secondary btn-sm">Preview Roadmap</a>
-        </div>
+        {% if dashboard_goals %}
+            <div class="dash-budget-list">
+                {% for g in dashboard_goals[:4] %}
+                    <div class="dash-budget-item">
+                        <div class="dash-budget-top">
+                            <span class="dash-budget-name">
+                                <span class="color-dot" style="background: {{ '#34d399' if g.completed else '#38bdf8' }};"></span>
+                                {{ g.name }}
+                            </span>
+                            <span class="tabular {% if g.completed %}text-positive{% else %}text-accent{% endif %}" style="font-weight: 600; font-size: 12px;">
+                                {{ g.percentage }}%
+                            </span>
+                        </div>
+                        <div class="progress-track progress-sm">
+                            <div class="progress-fill {{ 'completed' if g.completed else '' }}" style="width: {{ g.bar_percentage }}%;"></div>
+                        </div>
+                        <div class="dash-budget-sub tabular">
+                            <span>{{ g.saved_amount | money }} saved</span>
+                            <span>of {{ g.target_amount | money }}</span>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state compact">
+                <div class="empty-icon"><i data-lucide="piggy-bank"></i></div>
+                <p class="empty-title">No savings goals yet</p>
+                <p class="empty-desc">Create a goal, set a target date, and add contributions to track your progress here.</p>
+                <a href="{{ url_for('savings.index') }}" class="btn btn-primary btn-sm">Create Goal</a>
+            </div>
+        {% endif %}
     </div>
 </section>
 {% endblock %}

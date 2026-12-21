@@ -19,18 +19,6 @@ def _render_upcoming(key: str):
     )
 
 
-@bp.route("/analytics")
-@login_required
-def analytics():
-    return _render_upcoming("analytics")
-
-
-@bp.route("/savings")
-@login_required
-def savings():
-    return _render_upcoming("savings")
-
-
 @bp.route("/recurring")
 @login_required
 def recurring():

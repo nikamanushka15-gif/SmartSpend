@@ -368,10 +368,11 @@ def test_safe_migration_preserves_phase1_data(tmp_path):
         assert db.execute("SELECT full_name FROM users WHERE id = 1").fetchone()["full_name"] == "Legacy User"
         assert db.execute("SELECT title FROM transactions WHERE id = 1").fetchone()["title"] == "Old Rent"
         versions = [r["version"] for r in db.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        assert versions == [1, 2]
+        assert {1, 2}.issubset(versions)
+        expected_versions = versions
 
     # Running app startup a second time must be idempotent
     app2 = create_app("testing", config_overrides={"DATABASE_PATH": str(db_path)})
     with app2.app_context():
         versions = [r["version"] for r in get_db().execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        assert versions == [1, 2]
+        assert versions == expected_versions

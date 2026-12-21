@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% block title %}Savings Goals{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-primary btn-sm" id="addGoalBtn">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">New Goal</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<section class="summary-strip summary-strip-4" aria-label="Savings goals summary">
+    <div class="strip-item">
+        <span class="strip-label">Total Goals</span>
+        <span class="strip-value">{{ summary.count }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Total Saved</span>
+        <span class="strip-value text-positive">{{ summary.total_saved | money }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Remaining Target</span>
+        <span class="strip-value text-accent">{{ summary.total_remaining | money }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Completed</span>
+        <span class="strip-value text-positive">{{ summary.completed_count }}</span>
+    </div>
+</section>
+
+{% if goals %}
+    <section class="budget-grid" aria-label="Savings goals list">
+        {% for goal in goals %}
+        <article class="card budget-card {% if goal.completed %}goal-completed{% endif %}">
+            <div class="budget-card-header">
+                <div class="budget-title-group">
+                    <span class="color-dot" style="background: {{ '#34d399' if goal.completed else '#38bdf8' }}; width: 10px; height: 10px;"></span>
+                    <div>
+                        <h2 class="card-title">{{ goal.name }}</h2>
+                        <p class="card-subtitle">
+                            {% if goal.target_date %}
+                                Target date: <span class="tabular">{{ goal.target_date | fmt_date }}</span>
+                            {% else %}
+                                No target date set
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="row-actions">
+                    {% if goal.completed %}
+                        <span class="badge badge-income">Goal Reached</span>
+                    {% else %}
+                        <span class="badge badge-phase">In Progress</span>
+                    {% endif %}
+                    <button type="button" class="btn btn-ghost btn-sm" data-edit-goal="{{ goal.id }}" aria-label="Edit {{ goal.name }}">
+                        <i data-lucide="pencil"></i>
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-delete-goal="{{ goal.id }}" data-delete-name="{{ goal.name }}" aria-label="Delete {{ goal.name }}">
+                        <i data-lucide="trash-2"></i>
+                    </button>
+                </div>
+            </div>
+
+            {% if goal.notes %}
+                <p class="text-secondary" style="font-size: 12.5px;">{{ goal.notes }}</p>
+            {% endif %}
+
+            <div class="budget-progress-meta">
+                <span class="tabular" style="font-size: 18px; font-weight: 700;">{{ goal.saved_amount | money }}</span>
+                <span class="text-muted tabular" style="font-size: 13px;">of {{ goal.target_amount | money }}</span>
+                <span class="budget-pct tabular {% if goal.completed %}text-positive{% else %}text-accent{% endif %}">
+                    {{ goal.percentage }}%
+                </span>
+            </div>
+
+            <div class="progress-track" role="progressbar" aria-valuenow="{{ goal.bar_percentage }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ goal.name }} progress">
+                <div class="progress-fill {{ 'completed' if goal.completed else '' }}" style="width: {{ goal.bar_percentage }}%;"></div>
+            </div>
+
+            <div class="budget-footer" style="flex-wrap: wrap;">
+                {% if goal.completed %}
+                    <span class="text-positive tabular" style="font-weight: 600;">
+                        {% if goal.over_saved > 0 %}
+                            Exceeded target by {{ goal.over_saved | money }}
+                        {% else %}
+                            Target achieved!
+                        {% endif %}
+                    </span>
+                {% else %}
+                    <span class="text-secondary tabular">Remaining: <strong class="text-primary">{{ goal.remaining_amount | money }}</strong></span>
+                {% endif %}
+
+                <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    data-contribute-goal="{{ goal.id }}"
+                    data-contribute-name="{{ goal.name }}"
+                >
+                    <i data-lucide="plus"></i> Add Contribution
+                </button>
+            </div>
+
+            {% if goal.contributions %}
+                <details class="goal-history">
+                    <summary>Contribution history ({{ goal.contributions_count }})</summary>
+                    <div class="contrib-list">
+                        {% for c in goal.contributions %}
+                        <div class="contrib-row">
+                            <div class="contrib-meta">
+                                <span class="tabular text-positive" style="font-weight: 650;">+{{ c.amount | money }}</span>
+                                <span class="tabular text-muted">{{ c.contribution_date | fmt_date }}</span>
+                                {% if c.note %}
+                                    <span class="text-secondary">{{ c.note }}</span>
+                                {% endif %}
+                            </div>
+                            <form method="POST" action="{{ url_for('savings.delete_contribution', contrib_id=c.id) }}" style="margin:0;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-ghost btn-sm" title="Remove contribution" aria-label="Remove contribution">
+                                    <i data-lucide="x"></i>
+                                </button>
+                            </form>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </details>
+            {% endif %}
+        </article>
+        {% endfor %}
+    </section>
+{% else %}
+    <div class="card">
+        <div class="empty-state">
+            <div class="empty-icon"><i data-lucide="piggy-bank"></i></div>
+            <p class="empty-title">No savings goals yet</p>
+            <p class="empty-desc">Create goals like an Emergency Fund, New Laptop, or Trip, set target dates, and record contributions to track progress.</p>
+            <button type="button" class="btn btn-primary btn-sm" id="addGoalEmptyBtn">
+                <i data-lucide="plus"></i> Create Your First Goal
+            </button>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block modals %}
+<!-- Add / Edit Goal Modal -->
+<div class="modal-overlay" id="goalModal" role="dialog" aria-modal="true" aria-labelledby="goalModalTitle">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h2 class="modal-title" id="goalModalTitle">New Savings Goal</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <form id="goalForm" method="POST" action="{{ url_for('savings.add_goal') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-body">
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <label for="goalName" class="form-label">Goal Name</label>
+                    <input type="text" id="goalName" name="name" class="form-control" placeholder="e.g., Emergency Fund, New Laptop" minlength="2" maxlength="80" required>
+                </div>
+
+                <div class="form-grid" style="margin-bottom: 14px;">
+                    <div class="form-group">
+                        <label for="goalTarget" class="form-label">Target Amount ({{ currency_symbol }})</label>
+                        <input type="number" id="goalTarget" name="target_amount" class="form-control tabular" placeholder="25000.00" step="0.01" min="0.01" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="goalDate" class="form-label">Target Date (optional)</label>
+                        <input type="date" id="goalDate" name="target_date" class="form-control">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="goalNotes" class="form-label">Notes (optional)</label>
+                    <textarea id="goalNotes" name="notes" class="form-control" placeholder="Why this goal matters or monthly saving plan" maxlength="300"></textarea>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary" id="goalSubmitBtn">Save Goal</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Add Contribution Modal -->
+<div class="modal-overlay" id="contribModal" role="dialog" aria-modal="true" aria-labelledby="contribModalTitle">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h2 class="modal-title" id="contribModalTitle">Add Contribution</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <form id="contribForm" method="POST" action="">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-body">
+                <p class="text-secondary" style="font-size: 13px; margin-bottom: 14px;">
+                    Adding contribution to <strong id="contribGoalName" style="color: var(--text-primary);">Goal</strong>.
+                </p>
+
+                <div class="form-grid" style="margin-bottom: 14px;">
+                    <div class="form-group">
+                        <label for="contribAmount" class="form-label">Amount ({{ currency_symbol }})</label>
+                        <input type="number" id="contribAmount" name="amount" class="form-control tabular" placeholder="1000.00" step="0.01" min="0.01" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="contribDate" class="form-label">Date</label>
+                        <input type="date" id="contribDate" name="contribution_date" class="form-control" value="{{ today_iso }}" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="contribNote" class="form-label">Note (optional)</label>
+                    <input type="text" id="contribNote" name="note" class="form-control" placeholder="e.g., Monthly transfer" maxlength="200">
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Add Contribution</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Delete Goal Confirmation Modal -->
+<div class="modal-overlay" id="deleteGoalModal" role="dialog" aria-modal="true" aria-labelledby="deleteGoalTitle">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h2 class="modal-title" id="deleteGoalTitle">Delete Savings Goal</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <form id="deleteGoalForm" method="POST" action="">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-body">
+                <p class="text-secondary" style="font-size: 13.5px;">
+                    Delete <strong id="deleteGoalName" style="color: var(--text-primary);">this goal</strong> and all of its recorded contributions?
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-danger">Delete</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    window.SMARTSPEND_TODAY = {{ today_iso | tojson }};
+</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/savings.js', v=static_version) }}" defer></script>
+{% endblock %}

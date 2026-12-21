@@ -21,7 +21,15 @@ def _compute_static_version(app: Flask) -> str:
     """Return a short cache-busting version based on stylesheet/script modification times."""
     static_dir = os.path.join(app.root_path, "static")
     latest = 0
-    for rel in ("css/style.css", "js/app.js", "js/transactions.js", "js/dashboard.js", "js/budgets.js"):
+    for rel in (
+        "css/style.css",
+        "js/app.js",
+        "js/transactions.js",
+        "js/dashboard.js",
+        "js/budgets.js",
+        "js/savings.js",
+        "js/analytics.js",
+    ):
         full = os.path.join(static_dir, rel)
         try:
             latest = max(latest, int(os.path.getmtime(full)))
@@ -157,6 +165,8 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     from app.routes.dashboard import bp as dashboard_bp
     from app.routes.transactions import bp as transactions_bp
     from app.routes.budgets import bp as budgets_bp
+    from app.routes.savings import bp as savings_bp
+    from app.routes.analytics import bp as analytics_bp
     from app.routes.notifications import bp as notifications_bp
     from app.routes.settings import bp as settings_bp
     from app.routes.pages import bp as pages_bp
@@ -165,6 +175,8 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(transactions_bp)
     app.register_blueprint(budgets_bp)
+    app.register_blueprint(savings_bp)
+    app.register_blueprint(analytics_bp)
     app.register_blueprint(notifications_bp)
     app.register_blueprint(settings_bp)
     app.register_blueprint(pages_bp)

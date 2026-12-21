@@ -1,0 +1,275 @@
+{% extends "base.html" %}
+{% block title %}Analytics{% endblock %}
+
+{% block content %}
+<!-- Custom Date Range & Presets Panel -->
+<div class="card filter-panel-card" style="margin-bottom: 18px;">
+    <div class="filter-panel-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+            <i data-lucide="calendar-range" style="width:16px; height:16px; color: var(--accent-light);"></i>
+            <h2 class="filter-panel-title">Date Range Filter</h2>
+        </div>
+        <div class="preset-pills" role="group" aria-label="Quick date range presets">
+            {% for code, label in presets %}
+                <a
+                    href="{{ url_for('analytics.index', preset=code) }}"
+                    class="pill-tab {% if active_preset == code %}active{% endif %}"
+                >{{ label }}</a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <form method="GET" action="{{ url_for('analytics.index') }}" class="analytics-range-form">
+        <div class="form-group">
+            <label for="anFrom" class="form-label">From Date</label>
+            <input type="date" id="anFrom" name="date_from" class="form-control" value="{{ date_from }}" required>
+        </div>
+        <div class="form-group">
+            <label for="anTo" class="form-label">To Date</label>
+            <input type="date" id="anTo" name="date_to" class="form-control" value="{{ date_to }}" required>
+        </div>
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i data-lucide="filter"></i> Apply Range
+            </button>
+            <a href="{{ url_for('analytics.index') }}" class="btn btn-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+</div>
+
+<!-- Period KPI Cards -->
+<section class="kpi-grid" aria-label="Analytics summary">
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Period Income</span>
+            <span class="kpi-icon green" aria-hidden="true"><i data-lucide="trending-up"></i></span>
+        </div>
+        <div class="kpi-value text-positive">{{ summary.total_income | money }}</div>
+        <div class="kpi-meta tabular">{{ date_from | fmt_date }} – {{ date_to | fmt_date }}</div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Period Expenses</span>
+            <span class="kpi-icon red" aria-hidden="true"><i data-lucide="trending-down"></i></span>
+        </div>
+        <div class="kpi-value text-negative">{{ summary.total_expenses | money }}</div>
+        <div class="kpi-meta tabular">{{ summary.tx_count }} transaction{{ '' if summary.tx_count == 1 else 's' }} in range</div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Net Savings</span>
+            <span class="kpi-icon cyan" aria-hidden="true"><i data-lucide="piggy-bank"></i></span>
+        </div>
+        <div class="kpi-value {% if summary.net_savings < 0 %}text-negative{% elif summary.net_savings > 0 %}text-positive{% endif %}">
+            {{ summary.net_savings | money }}
+        </div>
+        <div class="kpi-meta tabular">
+            {% if summary.savings_rate is not none %}
+                Savings rate: {{ summary.savings_rate }}%
+            {% else %}
+                Add income to compute rate
+            {% endif %}
+        </div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Highest Spending Category</span>
+            <span class="kpi-icon blue" aria-hidden="true"><i data-lucide="award"></i></span>
+        </div>
+        {% if summary.highest_category %}
+            <div class="kpi-value" style="font-size: 20px;">{{ summary.highest_category.name }}</div>
+            <div class="kpi-meta tabular">
+                {{ summary.highest_category.total | money }} ({{ summary.highest_category.percentage }}% of expenses)
+            </div>
+        {% else %}
+            <div class="kpi-value text-muted" style="font-size: 18px;">No expenses</div>
+            <div class="kpi-meta">No expense records in range</div>
+        {% endif %}
+    </article>
+</section>
+
+<!-- Previous Month Comparison -->
+<section class="card" style="margin-bottom: 20px;" aria-label="Previous month comparison">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Previous Month Comparison</h2>
+            <p class="card-subtitle">{{ comparison.current_label }} vs {{ comparison.previous_label }} (real calendar months)</p>
+        </div>
+        {% if not comparison.has_previous_data %}
+            <span class="badge">No records in {{ comparison.previous_label }}</span>
+        {% endif %}
+    </div>
+
+    <div class="comparison-grid">
+        <div class="comparison-item">
+            <span class="strip-label">Income</span>
+            <div class="comparison-values tabular">
+                <strong class="text-positive">{{ comparison.current_income | money }}</strong>
+                <span class="text-muted">vs {{ comparison.previous_income | money }}</span>
+            </div>
+            <div class="comparison-delta tabular">
+                {% if comparison.income_pct is not none %}
+                    <span class="badge {{ 'badge-income' if comparison.income_diff >= 0 else 'badge-expense' }}">
+                        {{ '+' if comparison.income_diff > 0 else '' }}{{ comparison.income_pct }}%
+                    </span>
+                {% endif %}
+                <span class="text-muted">{{ '+' if comparison.income_diff > 0 else '' }}{{ comparison.income_diff | money }}</span>
+            </div>
+        </div>
+
+        <div class="comparison-item">
+            <span class="strip-label">Expenses</span>
+            <div class="comparison-values tabular">
+                <strong class="text-negative">{{ comparison.current_expenses | money }}</strong>
+                <span class="text-muted">vs {{ comparison.previous_expenses | money }}</span>
+            </div>
+            <div class="comparison-delta tabular">
+                {% if comparison.expense_pct is not none %}
+                    <span class="badge {{ 'badge-expense' if comparison.expense_diff > 0 else 'badge-income' }}">
+                        {{ '+' if comparison.expense_diff > 0 else '' }}{{ comparison.expense_pct }}%
+                    </span>
+                {% endif %}
+                <span class="text-muted">{{ '+' if comparison.expense_diff > 0 else '' }}{{ comparison.expense_diff | money }}</span>
+            </div>
+        </div>
+
+        <div class="comparison-item">
+            <span class="strip-label">Net Savings</span>
+            <div class="comparison-values tabular">
+                <strong class="{% if comparison.current_savings < 0 %}text-negative{% else %}text-positive{% endif %}">{{ comparison.current_savings | money }}</strong>
+                <span class="text-muted">vs {{ comparison.previous_savings | money }}</span>
+            </div>
+            <div class="comparison-delta tabular">
+                {% if comparison.savings_pct is not none %}
+                    <span class="badge {{ 'badge-income' if comparison.savings_diff >= 0 else 'badge-expense' }}">
+                        {{ '+' if comparison.savings_diff > 0 else '' }}{{ comparison.savings_pct }}%
+                    </span>
+                {% endif %}
+                <span class="text-muted">{{ '+' if comparison.savings_diff > 0 else '' }}{{ comparison.savings_diff | money }}</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+{% if summary.tx_count > 0 %}
+    <!-- Row 1: Monthly Income & Monthly Expenses -->
+    <section class="analytics-grid-2">
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Monthly Income</h2>
+                    <p class="card-subtitle">Total income per month in selected range</p>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="anMonthlyIncomeChart" aria-label="Monthly income chart" role="img"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Monthly Expenses</h2>
+                    <p class="card-subtitle">Total expenses per month in selected range</p>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="anMonthlyExpenseChart" aria-label="Monthly expense chart" role="img"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <!-- Row 2: Income vs Expenses Comparison & Category Pie Chart -->
+    <section class="analytics-grid-2">
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Income vs Expenses &amp; Savings</h2>
+                    <p class="card-subtitle">Side-by-side comparison across months</p>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="anCompareChart" aria-label="Income vs expenses comparison chart" role="img"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Category-wise Expenses</h2>
+                    <p class="card-subtitle">Share of total spending in selected range</p>
+                </div>
+            </div>
+            {% if categories %}
+                <div class="chart-container-sm">
+                    <canvas id="anCategoryPieChart" aria-label="Category expense pie chart" role="img"></canvas>
+                </div>
+                <div class="cat-legend">
+                    {% for c in categories %}
+                    <div class="cat-legend-item">
+                        <span class="color-dot" style="background: {{ c.color }};"></span>
+                        <span class="cat-legend-name">{{ c.name }}</span>
+                        <span class="cat-legend-pct">{{ c.percentage }}%</span>
+                        <span class="cat-legend-amount">{{ c.total | money }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="empty-state compact">
+                    <div class="empty-icon"><i data-lucide="pie-chart"></i></div>
+                    <p class="empty-title">No expenses in this range</p>
+                    <p class="empty-desc">Only income records were found in the selected period.</p>
+                </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- Row 3: Weekly Spending Chart -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Weekly Spending</h2>
+                <p class="card-subtitle">Expenses grouped by week (Monday start) within selected range</p>
+            </div>
+        </div>
+        {% if weekly.has_data %}
+            <div class="chart-container">
+                <canvas id="anWeeklyChart" aria-label="Weekly spending chart" role="img"></canvas>
+            </div>
+        {% else %}
+            <div class="empty-state compact">
+                <div class="empty-icon"><i data-lucide="activity"></i></div>
+                <p class="empty-title">No weekly expense data</p>
+                <p class="empty-desc">Add an expense in this date range to view weekly spending bars.</p>
+            </div>
+        {% endif %}
+    </section>
+{% else %}
+    <div class="card">
+        <div class="empty-state">
+            <div class="empty-icon"><i data-lucide="bar-chart-3"></i></div>
+            <p class="empty-title">No transactions in this date range</p>
+            <p class="empty-desc">Add income or expense entries — or select a wider date range — to populate your real charts.</p>
+            <a href="{{ url_for('transactions.index') }}" class="btn btn-primary btn-sm">
+                <i data-lucide="plus"></i> Manage Transactions
+            </a>
+        </div>
+    </div>
+{% endif %}
+
+<script>
+    window.SMARTSPEND_ANALYTICS_QUERY = {{ {
+        'date_from': date_from,
+        'date_to': date_to,
+        'preset': active_preset
+    } | tojson }};
+</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+<script src="{{ url_for('static', filename='js/analytics.js', v=static_version) }}" defer></script>
+{% endblock %}
