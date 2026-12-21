@@ -8,25 +8,96 @@
         window.lucide.createIcons();
     }
 
-    // Mobile sidebar drawer
+    // Responsive sidebar toggle (desktop collapse + mobile slide-over drawer)
+    const appShell = document.getElementById("appShell");
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("sidebarBackdrop");
     const menuBtn = document.getElementById("mobileMenuBtn");
     const closeBtn = document.getElementById("sidebarCloseBtn");
+    const mobileQuery = window.matchMedia("(max-width: 960px)");
+    const SIDEBAR_STORAGE_KEY = "smartspend_sidebar_collapsed";
+
+    function readCollapsedPref() {
+        try {
+            return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1";
+        } catch (_err) {
+            return false;
+        }
+    }
+
+    function saveCollapsedPref(collapsed) {
+        try {
+            window.localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? "1" : "0");
+        } catch (_err) {
+            // Ignore storage errors (e.g., restricted private browsing)
+        }
+    }
+
+    function syncSidebarAria() {
+        if (!sidebar) return;
+        const isMobile = mobileQuery.matches;
+        const isOpen = isMobile
+            ? sidebar.classList.contains("open")
+            : !(appShell && appShell.classList.contains("sidebar-collapsed"));
+
+        sidebar.setAttribute("aria-hidden", isOpen ? "false" : "true");
+        if (menuBtn) {
+            menuBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        }
+    }
 
     function openSidebar() {
-        if (sidebar) sidebar.classList.add("open");
-        if (backdrop) backdrop.classList.add("open");
+        if (!sidebar) return;
+        if (mobileQuery.matches) {
+            sidebar.classList.add("open");
+            if (backdrop) backdrop.classList.add("open");
+        } else if (appShell) {
+            appShell.classList.remove("sidebar-collapsed");
+            saveCollapsedPref(false);
+        }
+        syncSidebarAria();
     }
 
     function closeSidebar() {
-        if (sidebar) sidebar.classList.remove("open");
-        if (backdrop) backdrop.classList.remove("open");
+        if (!sidebar) return;
+        if (mobileQuery.matches) {
+            sidebar.classList.remove("open");
+            if (backdrop) backdrop.classList.remove("open");
+        } else if (appShell) {
+            appShell.classList.add("sidebar-collapsed");
+            saveCollapsedPref(true);
+        }
+        syncSidebarAria();
+    }
+
+    function handleViewportChange() {
+        if (!sidebar) return;
+        if (mobileQuery.matches) {
+            // Entering mobile: always start closed as a slide-over drawer
+            sidebar.classList.remove("open");
+            if (backdrop) backdrop.classList.remove("open");
+        } else {
+            // Entering desktop: close any mobile drawer state and apply saved preference
+            sidebar.classList.remove("open");
+            if (backdrop) backdrop.classList.remove("open");
+            if (appShell) {
+                appShell.classList.toggle("sidebar-collapsed", readCollapsedPref());
+            }
+        }
+        syncSidebarAria();
     }
 
     if (menuBtn) menuBtn.addEventListener("click", openSidebar);
     if (closeBtn) closeBtn.addEventListener("click", closeSidebar);
     if (backdrop) backdrop.addEventListener("click", closeSidebar);
+    if (typeof mobileQuery.addEventListener === "function") {
+        mobileQuery.addEventListener("change", handleViewportChange);
+    } else if (typeof mobileQuery.addListener === "function") {
+        mobileQuery.addListener(handleViewportChange);
+    }
+
+    // Apply initial sidebar state on load
+    handleViewportChange();
 
     // Dismiss flash alerts
     document.querySelectorAll("[data-dismiss-alert]").forEach((btn) => {
@@ -95,7 +166,9 @@
 
     document.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
-            closeSidebar();
+            if (mobileQuery.matches) {
+                closeSidebar();
+            }
             document.querySelectorAll(".modal-overlay.open").forEach((modal) => {
                 if (modal.id) window.SmartSpend.closeModal(modal.id);
             });

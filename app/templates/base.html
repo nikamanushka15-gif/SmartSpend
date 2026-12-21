@@ -12,7 +12,7 @@
     {% block extra_head %}{% endblock %}
 </head>
 <body>
-<div class="app-shell">
+<div class="app-shell" id="appShell">
     <!-- Left Sidebar -->
     <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
         <div class="sidebar-brand">
@@ -23,7 +23,7 @@
                 <span class="brand-name">{{ app_name }}</span>
                 <span class="brand-tagline">{{ app_tagline }}</span>
             </div>
-            <button type="button" class="btn btn-icon sidebar-close" id="sidebarCloseBtn" aria-label="Close navigation">
+            <button type="button" class="btn btn-icon sidebar-close" id="sidebarCloseBtn" title="Hide sidebar" aria-label="Close navigation" aria-controls="sidebar">
                 <i data-lucide="x"></i>
             </button>
         </div>
@@ -77,7 +77,7 @@
     <div class="main-area">
         <header class="topbar">
             <div class="topbar-left">
-                <button type="button" class="btn btn-icon mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation">
+                <button type="button" class="btn btn-icon mobile-menu-btn" id="mobileMenuBtn" title="Show sidebar" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="true">
                     <i data-lucide="menu"></i>
                 </button>
                 <div class="page-heading">

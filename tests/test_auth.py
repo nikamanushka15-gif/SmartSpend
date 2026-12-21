@@ -94,3 +94,23 @@ def test_all_sidebar_routes_return_200_when_authenticated(client, auth_helpers):
     for path in routes:
         res = client.get(path)
         assert res.status_code == 200, f"Route {path} returned {res.status_code}"
+
+
+def test_sidebar_toggle_markup_and_assets(client, auth_helpers):
+    auth_helpers["register"]()
+    html = client.get("/").data.decode("utf-8")
+    assert 'id="appShell"' in html
+    assert 'id="sidebar"' in html
+    assert 'id="sidebarCloseBtn"' in html
+    assert 'id="mobileMenuBtn"' in html
+    assert 'aria-controls="sidebar"' in html
+
+    css = client.get("/static/css/style.css").data.decode("utf-8")
+    assert ".app-shell.sidebar-collapsed .sidebar" in css
+    assert ".app-shell.sidebar-collapsed .main-area" in css
+    assert ".app-shell.sidebar-collapsed .mobile-menu-btn" in css
+
+    js = client.get("/static/js/app.js").data.decode("utf-8")
+    assert "sidebar-collapsed" in js
+    assert "matchMedia" in js
+
