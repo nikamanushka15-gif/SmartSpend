@@ -109,7 +109,7 @@ SmartSpent/
 ### ✅ Completed — Phase 1 (Core Foundation)
 - Modular Flask application factory & environment configuration
 - SQLite relational schema (`users`, `user_settings`, `categories`, `transactions`) with foreign keys, unique case-insensitive indexes, and timestamps
-- Modern dark-navy responsive SaaS dashboard shell with all 15 sidebar items, mobile drawer, and INR default currency formatting
+- Responsive SaaS dashboard shell with all 15 sidebar items, desktop collapse/expand + mobile slide-over drawer (with `localStorage` state), automatic CSS/JS cache-busting (`?v=`), and INR default currency formatting
 - Authentication: Register, Login, Logout, password visibility toggle, Werkzeug password hashing, session security, CSRF protection, and honest Forgot Password status page
 - Strict per-user data isolation enforced on every query and API endpoint
 - Live Dashboard calculated from SQLite:
@@ -123,8 +123,8 @@ SmartSpent/
 - Full Income Management (Add, Edit, Delete, Search, Date/Source filter, Sort)
 - Full Expense Management (Add, Edit, Delete, Search, Category/Payment/Date filter, Sort)
 - Custom Expense Category creation & safe deletion (preserves snapshot labels on historical transactions)
-- Unified Transactions page with live filtered summary strip
-- Automated pytest suite covering auth, CSRF, validation, CRUD, categories, filtering, dashboard math, and cross-user isolation
+- Unified Transactions page with live filtered summary strip and dedicated Search & Filter panels (with Payment Method filter & Title A–Z sort across all three pages)
+- Automated pytest suite (`23` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
 
 ### ✅ Completed — Phase 2A (Budgets, Notifications & Settings)
 - Safe versioned SQLite migration system (`schema_migrations` table + `flask migrate-db` CLI) preserving existing Phase 1 data
