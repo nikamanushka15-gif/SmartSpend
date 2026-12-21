@@ -1,0 +1,282 @@
+{% extends "base.html" %}
+{% block title %}Financial Calendar{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-secondary btn-sm" data-cal-quick-add="income" data-cal-date="{{ cal.selected_iso }}">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">Add Income</span>
+</button>
+<button type="button" class="btn btn-primary btn-sm" data-cal-quick-add="expense" data-cal-date="{{ cal.selected_iso }}">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">Add Expense</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<!-- Navigation & View Switcher -->
+<div class="month-nav-bar">
+    <div class="month-nav-group">
+        <a href="{{ url_for('calendar.index', view=cal.view_mode, date=cal.prev_date) }}" class="btn btn-secondary btn-sm" aria-label="Previous period">
+            <i data-lucide="chevron-left"></i>
+        </a>
+        <span class="month-nav-label" style="min-width: 190px;">{{ cal.period_label }}</span>
+        <a href="{{ url_for('calendar.index', view=cal.view_mode, date=cal.next_date) }}" class="btn btn-secondary btn-sm" aria-label="Next period">
+            <i data-lucide="chevron-right"></i>
+        </a>
+        {% if cal.selected_iso != cal.today_iso %}
+            <a href="{{ url_for('calendar.index', view=cal.view_mode, date=cal.today_iso) }}" class="btn btn-ghost btn-sm">Today</a>
+        {% endif %}
+    </div>
+
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div class="pill-tabs" role="tablist" aria-label="Calendar view">
+            {% for vm in ['month', 'week', 'day'] %}
+                <a href="{{ url_for('calendar.index', view=vm, date=cal.selected_iso) }}" class="pill-tab {% if cal.view_mode == vm %}active{% endif %}">
+                    {{ vm | capitalize }}
+                </a>
+            {% endfor %}
+        </div>
+
+        <form method="GET" action="{{ url_for('calendar.index') }}" class="month-picker-form">
+            <input type="hidden" name="view" value="{{ cal.view_mode }}">
+            <input type="date" name="date" class="form-control" value="{{ cal.selected_iso }}" style="width: 150px; padding: 6px 10px;" aria-label="Jump to date">
+            <button type="submit" class="btn btn-secondary btn-sm">Go</button>
+        </form>
+    </div>
+</div>
+
+<!-- Active Period Summary -->
+<section class="summary-strip" aria-label="Calendar period summary">
+    <div class="strip-item">
+        <span class="strip-label">{{ cal.view_mode | capitalize }} Income</span>
+        <span class="strip-value text-positive">{{ cal.period_summary.income | money }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">{{ cal.view_mode | capitalize }} Expenses</span>
+        <span class="strip-value text-negative">{{ cal.period_summary.expense | money }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">{{ cal.view_mode | capitalize }} Net</span>
+        <span class="strip-value {% if cal.period_summary.net < 0 %}text-negative{% elif cal.period_summary.net > 0 %}text-positive{% endif %}">
+            {{ cal.period_summary.net | money }}
+        </span>
+    </div>
+</section>
+
+{% if cal.view_mode == 'month' %}
+    <!-- Monthly Grid -->
+    <div class="card cal-card" style="margin-bottom: 18px;">
+        <div class="cal-weekdays">
+            {% for wd in cal.weekdays %}
+                <div class="cal-weekday">{{ wd }}</div>
+            {% endfor %}
+        </div>
+        <div class="cal-grid">
+            {% for week in cal.weeks %}
+                {% for day in week %}
+                    <a
+                        href="{{ url_for('calendar.index', view='month', date=day.iso) }}"
+                        class="cal-cell {% if not day.in_month %}outside{% endif %} {% if day.is_today %}today{% endif %} {% if day.is_selected %}selected{% endif %}"
+                    >
+                        <div class="cal-cell-top">
+                            <span class="cal-day-num tabular">{{ day.day_num }}</span>
+                            {% if day.upcoming_recurring %}
+                                <span class="cal-rec-dot" title="{{ day.upcoming_recurring | length }} upcoming recurring payment(s)"></span>
+                            {% endif %}
+                        </div>
+
+                        <div class="cal-cell-pills tabular">
+                            {% if day.totals.income > 0 %}
+                                <span class="cal-pill cal-pill-inc">+{{ day.totals.income | money }}</span>
+                            {% endif %}
+                            {% if day.totals.expense > 0 %}
+                                <span class="cal-pill cal-pill-exp">-{{ day.totals.expense | money }}</span>
+                            {% endif %}
+                            {% if day.upcoming_recurring %}
+                                <span class="cal-pill cal-pill-rec">{{ day.upcoming_recurring | length }} due</span>
+                            {% endif %}
+                        </div>
+                    </a>
+                {% endfor %}
+            {% endfor %}
+        </div>
+    </div>
+{% elif cal.view_mode == 'week' %}
+    <!-- Weekly 7-Day View -->
+    <section class="cal-week-grid" style="margin-bottom: 18px;">
+        {% for day in cal.weeks[0] %}
+        <article class="card cal-week-card {% if day.is_today %}today{% endif %} {% if day.is_selected %}selected{% endif %}">
+            <div class="cal-week-head">
+                <a href="{{ url_for('calendar.index', view='day', date=day.iso) }}" style="color: inherit;">
+                    <strong>{{ day.weekday_short }} {{ day.day_num }}</strong>
+                    <span class="text-muted" style="font-size: 11.5px; display: block;">{{ day.iso | fmt_date }}</span>
+                </a>
+                <button type="button" class="btn btn-ghost btn-sm" data-cal-quick-add="expense" data-cal-date="{{ day.iso }}" title="Quick add on {{ day.iso }}">
+                    <i data-lucide="plus"></i>
+                </button>
+            </div>
+
+            <div class="cal-week-totals tabular">
+                <span class="text-positive">+{{ day.totals.income | money }}</span>
+                <span class="text-negative">-{{ day.totals.expense | money }}</span>
+            </div>
+
+            {% if day.transactions or day.upcoming_recurring %}
+                <div class="cal-mini-list">
+                    {% for tx in day.transactions %}
+                        <div class="cal-mini-row">
+                            <span class="cal-mini-title">{{ tx.title }}</span>
+                            <span class="tabular {% if tx.type == 'income' %}text-positive{% else %}text-negative{% endif %}">
+                                {{ '+' if tx.type == 'income' else '-' }}{{ tx.amount | money }}
+                            </span>
+                        </div>
+                    {% endfor %}
+                    {% for r in day.upcoming_recurring %}
+                        <div class="cal-mini-row rec">
+                            <span class="cal-mini-title">{{ r.title }} (due)</span>
+                            <span class="tabular text-warning">{{ r.amount | money }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-muted" style="font-size: 12px;">No entries</p>
+            {% endif %}
+        </article>
+        {% endfor %}
+    </section>
+{% endif %}
+
+<!-- Selected Date Details Panel (shown on Month, Week, and Day views) -->
+<section class="card" aria-label="Selected date details">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <div>
+            <h2 class="card-title">{{ cal.selected_label }}</h2>
+            <p class="card-subtitle tabular">
+                Income: <strong class="text-positive">+{{ cal.selected_totals.income | money }}</strong> ·
+                Expenses: <strong class="text-negative">-{{ cal.selected_totals.expense | money }}</strong> ·
+                Net: <strong>{{ cal.selected_totals.net | money }}</strong>
+            </p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" data-cal-quick-add="income" data-cal-date="{{ cal.selected_iso }}">
+                <i data-lucide="plus"></i> Quick Add Income
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" data-cal-quick-add="expense" data-cal-date="{{ cal.selected_iso }}">
+                <i data-lucide="plus"></i> Quick Add Expense
+            </button>
+        </div>
+    </div>
+
+    {% if cal.selected_recurring %}
+        <div class="alert alert-warning" style="margin-bottom: 14px; flex-direction: column; align-items: flex-start; gap: 6px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <i data-lucide="repeat"></i>
+                <strong>Upcoming Recurring Payments Due on {{ cal.selected_iso | fmt_date }}</strong>
+            </div>
+            {% for r in cal.selected_recurring %}
+                <div style="font-size: 13px;">
+                    • {{ r.title }} — <strong class="tabular">{{ r.amount | money }}</strong> ({{ r.category_name }}, {{ r.frequency }})
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if cal.selected_transactions %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Category / Source</th>
+                        <th>Method</th>
+                        <th style="text-align:right;">Amount</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in cal.selected_transactions %}
+                    <tr>
+                        <td>
+                            <div class="tx-title-cell">
+                                <span class="tx-title">{{ tx.title }}</span>
+                                {% if tx.notes %}
+                                    <span class="tx-notes">{{ tx.notes }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge {{ 'badge-income' if tx.type == 'income' else 'badge-expense' }}">
+                                {{ 'Income' if tx.type == 'income' else 'Expense' }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge">
+                                <span class="color-dot" style="background: {{ tx.category_color }};"></span>
+                                {{ tx.category_name }}
+                            </span>
+                        </td>
+                        <td class="text-secondary">{{ tx.payment_method }}</td>
+                        <td style="text-align:right;" class="tabular {% if tx.type == 'income' %}text-positive{% else %}text-negative{% endif %}">
+                            <strong>{{ '+' if tx.type == 'income' else '-' }}{{ tx.amount | money }}</strong>
+                        </td>
+                        <td style="text-align:right;">
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-ghost btn-sm" data-edit-tx="{{ tx.id }}" aria-label="Edit {{ tx.title }}">
+                                    <i data-lucide="pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm" data-delete-tx="{{ tx.id }}" data-delete-title="{{ tx.title }}" aria-label="Delete {{ tx.title }}">
+                                    <i data-lucide="trash-2"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state compact">
+            <div class="empty-icon"><i data-lucide="calendar-days"></i></div>
+            <p class="empty-title">No transactions on {{ cal.selected_iso | fmt_date }}</p>
+            <p class="empty-desc">Use the Quick Add buttons above to record income or expenses directly for this date.</p>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block modals %}
+    {% include "components/transaction_modal.html" %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/transactions.js', v=static_version) }}" defer></script>
+<script>
+    // Pre-fill selected calendar date when opening Quick Add from the calendar
+    document.addEventListener("DOMContentLoaded", () => {
+        document.querySelectorAll("[data-cal-quick-add]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const kind = btn.getAttribute("data-cal-quick-add") || "expense";
+                const pickedDate = btn.getAttribute("data-cal-date") || window.SMARTSPEND_TODAY;
+                const form = document.getElementById("txForm");
+                const dateEl = document.getElementById("txDate");
+                const titleEl = document.getElementById("txModalTitle");
+                const submitBtn = document.getElementById("txSubmitBtn");
+                const nextEl = document.getElementById("txNext");
+                if (form) {
+                    form.reset();
+                    form.action = "/transactions/add";
+                }
+                if (titleEl) titleEl.textContent = kind === "income" ? "Add Income" : "Add Expense";
+                if (submitBtn) submitBtn.textContent = "Save Transaction";
+                if (nextEl) nextEl.value = window.location.pathname + window.location.search;
+                // Trigger existing modal type toggle buttons so categories repopulate cleanly
+                const toggleBtn = document.getElementById(kind === "income" ? "txTypeIncomeBtn" : "txTypeExpenseBtn");
+                if (toggleBtn) toggleBtn.click();
+                if (dateEl) dateEl.value = pickedDate;
+                window.SmartSpend.openModal("txModal");
+            });
+        });
+    });
+</script>
+{% endblock %}

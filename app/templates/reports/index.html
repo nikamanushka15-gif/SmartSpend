@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+
+{% block topbar_actions %}
+<a
+    href="{{ url_for('reports.export_pdf', mode=period.mode, month=period.month, date_from=period.date_from, date_to=period.date_to) }}"
+    class="btn btn-primary btn-sm"
+>
+    <i data-lucide="file-text"></i>
+    <span class="btn-label">Download PDF</span>
+</a>
+<a
+    href="{{ url_for('reports.export_excel', mode=period.mode, month=period.month, date_from=period.date_from, date_to=period.date_to) }}"
+    class="btn btn-secondary btn-sm"
+>
+    <i data-lucide="sheet"></i>
+    <span class="btn-label">Download Excel</span>
+</a>
+{% endblock %}
+
+{% block content %}
+<!-- Period Selector -->
+<div class="card filter-panel-card" style="margin-bottom: 18px;">
+    <div class="filter-panel-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+            <i data-lucide="calendar-range" style="width:16px; height:16px; color: var(--accent-light);"></i>
+            <h2 class="filter-panel-title">Select Reporting Period</h2>
+        </div>
+        <div class="pill-tabs" role="tablist">
+            <a href="{{ url_for('reports.index', mode='month', month=period.month) }}" class="pill-tab {% if period.mode == 'month' %}active{% endif %}">Monthly</a>
+            <a href="{{ url_for('reports.index', mode='custom', date_from=period.date_from, date_to=period.date_to) }}" class="pill-tab {% if period.mode == 'custom' %}active{% endif %}">Custom Range</a>
+        </div>
+    </div>
+
+    {% if period.mode == 'month' %}
+        <form method="GET" action="{{ url_for('reports.index') }}" class="analytics-range-form" style="grid-template-columns: 220px auto;">
+            <input type="hidden" name="mode" value="month">
+            <div class="form-group">
+                <label for="repMonth" class="form-label">Report Month</label>
+                <input type="month" id="repMonth" name="month" class="form-control" value="{{ period.month }}" required>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i data-lucide="refresh-cw"></i> Update Preview
+                </button>
+            </div>
+        </form>
+    {% else %}
+        <form method="GET" action="{{ url_for('reports.index') }}" class="analytics-range-form">
+            <input type="hidden" name="mode" value="custom">
+            <div class="form-group">
+                <label for="repFrom" class="form-label">From Date</label>
+                <input type="date" id="repFrom" name="date_from" class="form-control" value="{{ period.date_from }}" required>
+            </div>
+            <div class="form-group">
+                <label for="repTo" class="form-label">To Date</label>
+                <input type="date" id="repTo" name="date_to" class="form-control" value="{{ period.date_to }}" required>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i data-lucide="refresh-cw"></i> Update Preview
+                </button>
+            </div>
+        </form>
+    {% endif %}
+</div>
+
+<!-- Export Actions Card -->
+<div class="card" style="margin-bottom: 18px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+        <div>
+            <h2 class="card-title">Report Preview: {{ period.label }}</h2>
+            <p class="card-subtitle">
+                Account: {{ report.user.full_name }} ({{ report.user.email }}) ·
+                Range: <span class="tabular">{{ period.date_from | fmt_date }}</span> – <span class="tabular">{{ period.date_to | fmt_date }}</span>
+            </p>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <a
+                href="{{ url_for('reports.export_pdf', mode=period.mode, month=period.month, date_from=period.date_from, date_to=period.date_to) }}"
+                class="btn btn-primary btn-sm"
+            >
+                <i data-lucide="download"></i> Export PDF (ReportLab)
+            </a>
+            <a
+                href="{{ url_for('reports.export_excel', mode=period.mode, month=period.month, date_from=period.date_from, date_to=period.date_to) }}"
+                class="btn btn-secondary btn-sm"
+            >
+                <i data-lucide="download"></i> Export Excel (OpenPyXL)
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Summary KPIs -->
+<section class="kpi-grid" aria-label="Report totals">
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Total Income</span>
+            <span class="kpi-icon green"><i data-lucide="trending-up"></i></span>
+        </div>
+        <div class="kpi-value text-positive">{{ report.summary.total_income | money }}</div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Total Expenses</span>
+            <span class="kpi-icon red"><i data-lucide="trending-down"></i></span>
+        </div>
+        <div class="kpi-value text-negative">{{ report.summary.total_expenses | money }}</div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Net Savings</span>
+            <span class="kpi-icon cyan"><i data-lucide="piggy-bank"></i></span>
+        </div>
+        <div class="kpi-value {% if report.summary.net_savings < 0 %}text-negative{% elif report.summary.net_savings > 0 %}text-positive{% endif %}">
+            {{ report.summary.net_savings | money }}
+        </div>
+        <div class="kpi-meta tabular">
+            {% if report.summary.savings_rate is not none %}
+                Savings rate: {{ report.summary.savings_rate }}%
+            {% else %}
+                No income in period
+            {% endif %}
+        </div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Included Records</span>
+            <span class="kpi-icon blue"><i data-lucide="receipt"></i></span>
+        </div>
+        <div class="kpi-value">{{ report.summary.tx_count }}</div>
+        <div class="kpi-meta">{{ report.budgets | length }} budget{{ '' if report.budgets | length == 1 else 's' }} in period</div>
+    </article>
+</section>
+
+<section class="analytics-grid-2">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Category Breakdown</h2>
+        </div>
+        {% if report.categories %}
+            <div class="table-wrap">
+                <table class="data-table" style="min-width: 340px;">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th style="text-align:right;">Txns</th>
+                            <th style="text-align:right;">Share</th>
+                            <th style="text-align:right;">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in report.categories %}
+                        <tr>
+                            <td>{{ c.name }}</td>
+                            <td style="text-align:right;" class="tabular">{{ c.count }}</td>
+                            <td style="text-align:right;" class="tabular">{{ c.percentage }}%</td>
+                            <td style="text-align:right;" class="tabular"><strong>{{ c.total | money }}</strong></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-muted" style="font-size: 13px;">No expenses recorded in this period.</p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Budget Summary</h2>
+        </div>
+        {% if report.budgets %}
+            <div class="table-wrap">
+                <table class="data-table" style="min-width: 380px;">
+                    <thead>
+                        <tr>
+                            <th>Budget</th>
+                            <th>Month</th>
+                            <th style="text-align:right;">Spent / Limit</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for b in report.budgets %}
+                        <tr>
+                            <td>{{ b.name }}</td>
+                            <td class="tabular text-secondary">{{ b.period_month }}</td>
+                            <td style="text-align:right;" class="tabular">{{ b.spent | money }} / {{ b.budget_amount | money }}</td>
+                            <td>
+                                {% if b.status == 'exceeded' %}
+                                    <span class="badge badge-expense">Exceeded</span>
+                                {% elif b.status == 'warning' %}
+                                    <span class="badge badge-warning">80%+</span>
+                                {% else %}
+                                    <span class="badge badge-income">On Track</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-muted" style="font-size: 13px;">No budgets configured for months in this period.</p>
+        {% endif %}
+    </div>
+</section>
+
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Transactions Included ({{ report.transactions | length }})</h2>
+    </div>
+    {% if report.transactions %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Title</th>
+                        <th>Category / Source</th>
+                        <th>Payment</th>
+                        <th style="text-align:right;">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in report.transactions %}
+                    <tr>
+                        <td class="tabular text-secondary">{{ t.tx_date | fmt_date }}</td>
+                        <td>
+                            <span class="badge {{ 'badge-income' if t.type == 'income' else 'badge-expense' }}">
+                                {{ t.type | capitalize }}
+                            </span>
+                        </td>
+                        <td>{{ t.title }}</td>
+                        <td>{{ t.category_name }}</td>
+                        <td class="text-secondary">{{ t.payment_method }}</td>
+                        <td style="text-align:right;" class="tabular {% if t.type == 'income' %}text-positive{% else %}text-negative{% endif %}">
+                            <strong>{{ '+' if t.type == 'income' else '-' }}{{ t.amount | money }}</strong>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state compact">
+            <p class="empty-title">No transactions in this period</p>
+            <p class="empty-desc">PDF and Excel exports still work and will accurately report zero transactions for this range.</p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

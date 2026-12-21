@@ -19,12 +19,6 @@ def _render_upcoming(key: str):
     )
 
 
-@bp.route("/calendar")
-@login_required
-def calendar():
-    return _render_upcoming("calendar")
-
-
 @bp.route("/shopping")
 @login_required
 def shopping():
@@ -35,9 +29,3 @@ def shopping():
 @login_required
 def assistant():
     return _render_upcoming("assistant")
-
-
-@bp.route("/reports")
-@login_required
-def reports():
-    return _render_upcoming("reports")

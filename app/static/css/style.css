@@ -2223,3 +2223,200 @@ table.data-table tbody tr:hover {
     border-radius: 6px;
     border: 1px solid var(--border-subtle);
 }
+
+/* ==========================================================================
+   Phase 3B — Financial Calendar
+   ========================================================================== */
+
+.cal-card {
+    padding: 14px;
+}
+
+.cal-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.cal-weekday {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    padding: 4px 0;
+}
+
+.cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.cal-cell {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 92px;
+    padding: 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    transition: border-color var(--transition), background var(--transition);
+    overflow: hidden;
+}
+
+.cal-cell:hover {
+    border-color: var(--border-focus);
+    color: var(--text-primary);
+}
+
+.cal-cell.outside {
+    opacity: 0.42;
+}
+
+.cal-cell.today {
+    border-color: rgba(56, 189, 248, 0.55);
+}
+
+.cal-cell.selected {
+    background: var(--accent-soft);
+    border-color: var(--accent-light);
+}
+
+.cal-cell-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.cal-day-num {
+    font-size: 12.5px;
+    font-weight: 650;
+}
+
+.cal-rec-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--warning);
+}
+
+.cal-cell-pills {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 6px;
+}
+
+.cal-pill {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cal-pill-inc {
+    background: var(--positive-soft);
+    color: var(--positive);
+}
+
+.cal-pill-exp {
+    background: var(--negative-soft);
+    color: var(--negative);
+}
+
+.cal-pill-rec {
+    background: var(--warning-soft);
+    color: var(--warning);
+}
+
+.cal-week-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.cal-week-card {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.cal-week-card.today {
+    border-color: rgba(56, 189, 248, 0.55);
+}
+
+.cal-week-card.selected {
+    border-color: var(--accent-light);
+    background: rgba(56, 189, 248, 0.06);
+}
+
+.cal-week-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.cal-week-totals {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.cal-mini-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.cal-mini-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    background: var(--bg-input);
+}
+
+.cal-mini-row.rec {
+    border: 1px dashed rgba(251, 191, 36, 0.4);
+}
+
+.cal-mini-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 1200px) {
+    .cal-week-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    .cal-cell {
+        min-height: 64px;
+        padding: 5px;
+    }
+    .cal-pill {
+        font-size: 9px;
+        padding: 1px 3px;
+    }
+    .cal-week-grid {
+        grid-template-columns: 1fr;
+    }
+}

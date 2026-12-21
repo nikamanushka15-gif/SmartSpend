@@ -27,6 +27,8 @@ SmartSpent/
 │   │   ├── analytics.py         # Date-range aggregations, weekly buckets & month comparison
 │   │   ├── recurring.py         # Month-end safe recurrence & duplicate-proof generation
 │   │   ├── splits.py            # Exact paise splits, balances & greedy settlements
+│   │   ├── calendar.py          # Month/week/day calendar & recurring projections
+│   │   ├── reports.py           # ReportLab Unicode PDF & formula-safe OpenPyXL Excel
 │   │   └── notifications.py     # In-app notification center queries & read/clear ops
 │   ├── routes/
 │   │   ├── __init__.py
@@ -38,9 +40,11 @@ SmartSpent/
 │   │   ├── analytics.py         # Analytics page & /api/analytics/data endpoint
 │   │   ├── recurring.py         # Recurring schedules CRUD, pause/resume/cancel & processor
 │   │   ├── splits.py            # Expense groups, members, splits, balances & settlements
+│   │   ├── calendar.py          # Month/week/day financial calendar views
+│   │   ├── reports.py           # Report preview, PDF & Excel downloads
 │   │   ├── notifications.py     # Notification center (filter, mark read, clear)
 │   │   ├── settings.py          # Profile, password change, currency, date format, theme
-│   │   └── pages.py             # Honest roadmap pages for remaining upcoming modules
+│   │   └── pages.py             # Honest roadmap pages for remaining external modules
 │   ├── static/
 │   │   ├── css/style.css        # Fintech SaaS design system (Dark Navy, Midnight, Light themes)
 │   │   └── js/
@@ -57,11 +61,13 @@ SmartSpent/
 │       ├── base.html
 │       ├── auth/
 │       ├── budgets/
+│       ├── calendar/
 │       ├── components/
 │       ├── dashboard/
 │       ├── notifications/
 │       ├── pages/
 │       ├── recurring/
+│       ├── reports/
 │       ├── savings/
 │       ├── settings/
 │       ├── splits/
@@ -74,7 +80,8 @@ SmartSpent/
 │   ├── test_dashboard.py
 │   ├── test_phase2a.py
 │   ├── test_phase2b.py
-│   └── test_phase3a.py
+│   ├── test_phase3a.py
+│   └── test_phase3b.py
 ├── instance/                    # Gitignored runtime SQLite DB (created automatically)
 ├── .env.example                 # Safe template of environment variables
 ├── .gitignore
@@ -142,7 +149,7 @@ SmartSpent/
 - Full Expense Management (Add, Edit, Delete, Search, Category/Payment/Date filter, Sort)
 - Custom Expense Category creation & safe deletion (preserves snapshot labels on historical transactions)
 - Unified Transactions page with live filtered summary strip and dedicated Search & Filter panels (with Payment Method filter & Title A–Z sort across all three pages)
-- Automated pytest suite (`33` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
+- Automated pytest suite (`37` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
 
 ### ✅ Completed — Phase 2A (Budgets, Notifications & Settings)
 - Safe versioned SQLite migration system (`schema_migrations` table + `flask migrate-db` CLI) preserving existing Phase 1 data
@@ -194,8 +201,19 @@ SmartSpent/
   - Per-member net balances, greedy **Who Owes Whom** transfer suggestions, and settlements with Pending ↔ Settled toggle
 - Automated Phase 3A tests covering month-end/leap-year math, rewind-retry duplicate prevention, pause/cancel guards, reminders, exact splits, custom share mismatch rejection, pending vs settled balances, cross-user isolation, and Phase 2B → 3A migration safety
 
+### ✅ Completed — Phase 3B (Financial Calendar & Reports)
+- **Financial Calendar** (`/calendar`):
+  - **Month**, **Week**, and **Day** views powered by real SQLite transactions
+  - Daily income/expense indicators, totals, period summary (excluding padding days from adjacent months), navigation (`prev`/`next`/`Today`/jump-to-date)
+  - Upcoming active recurring payments projected cleanly without creating DB duplicates
+  - Selected date detail panel with **Edit/Delete** and **Quick Add Income/Expense** pre-filled with that date
+- **Reports** (`/reports`, `/reports/export/pdf`, `/reports/export/excel`):
+  - Monthly or custom date-range preview and downloads (generated in memory via `BytesIO` — no stray temp files)
+  - **PDF (ReportLab):** Embeds a verified Unicode TTF font (`SmartSpendSans` / `Segoe UI` fallback chain) containing the `₹` (`U+20B9`) glyph so the Rupee symbol renders crisply alongside user details, totals, savings, category breakdown, budget summary, and transactions
+  - **Excel (OpenPyXL):** Multi-sheet workbook (`Summary`, `Transactions`, `Categories`, `Budgets`) with **formula injection prevention** (`sanitize_excel_text` prefixes leading `=`, `+`, `-`, `@`, `\t`, `\r` — including after whitespace — with `'`)
+- Automated Phase 3B tests covering month/week/day calendar views, recurring projection, `U+20B9` TTF font verification, PDF embedding, Excel sheet totals, formula injection sanitization, and cross-user isolation
+
 ### ⏳ Not Yet Implemented (Planned Phases)
-- **Phase 3B:** Financial Calendar (month/week/day views), PDF (ReportLab) & Excel (OpenPyXL) report exports
 - **Phase 4 (External Integrations — require API keys):** Smart Shopping Assistant (Google Maps Platform & merchant/product APIs), AI Financial Assistant (LLM API + transparent rule-based fallback), WhatsApp Notifications (Twilio or WhatsApp Business Platform), SMTP password reset emails
 
 ---
