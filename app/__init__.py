@@ -1,12 +1,46 @@
 """SmartSpend Flask application factory."""
 
 import os
+from datetime import datetime
 from flask import Flask, g, jsonify, render_template, request, session
 
 from app.config import CONFIG_BY_NAME
-from app.constants import CURRENCY_SYMBOLS, DEFAULT_CURRENCY, NAV_ITEMS
+from app.constants import (
+    ALLOWED_THEMES,
+    CURRENCY_SYMBOLS,
+    DATE_FORMAT_STRFTIME,
+    DEFAULT_CURRENCY,
+    NAV_ITEMS,
+)
 from app.db import get_db, init_app as init_db_app
 from app.security import generate_csrf_token, verify_csrf_token
+from app.services.notifications import get_unread_count
+
+
+def _compute_static_version(app: Flask) -> str:
+    """Return a short cache-busting version based on stylesheet/script modification times."""
+    static_dir = os.path.join(app.root_path, "static")
+    latest = 0
+    for rel in ("css/style.css", "js/app.js", "js/transactions.js", "js/dashboard.js", "js/budgets.js"):
+        full = os.path.join(static_dir, rel)
+        try:
+            latest = max(latest, int(os.path.getmtime(full)))
+        except OSError:
+            continue
+    return str(latest or 1)
+
+
+def format_date_value(raw_date: str, format_code: str = "YYYY-MM-DD") -> str:
+    """Format an ISO YYYY-MM-DD date string using the user's preferred format."""
+    if not raw_date:
+        return ""
+    value = str(raw_date)[:10]
+    strftime_fmt = DATE_FORMAT_STRFTIME.get(format_code, "%Y-%m-%d")
+    try:
+        parsed = datetime.strptime(value, "%Y-%m-%d")
+    except ValueError:
+        return value
+    return parsed.strftime(strftime_fmt)
 
 
 def format_currency(amount: float, currency_code: str = DEFAULT_CURRENCY) -> str:
@@ -87,30 +121,52 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     # Template helpers & globals
     @app.context_processor
     def inject_template_globals():
-        currency = g.user_settings["currency"] if getattr(g, "user_settings", None) else DEFAULT_CURRENCY
+        settings = getattr(g, "user_settings", None) or {}
+        currency = settings.get("currency", DEFAULT_CURRENCY)
+        date_format = settings.get("date_format", "YYYY-MM-DD")
+        theme = settings.get("theme", "dark")
+        if theme not in ALLOWED_THEMES:
+            theme = "dark"
+        unread_count = 0
+        if getattr(g, "user", None) is not None:
+            unread_count = get_unread_count(get_db(), g.user["id"])
+
         return {
             "app_name": app.config["APP_NAME"],
             "app_tagline": app.config["APP_TAGLINE"],
             "nav_items": NAV_ITEMS,
             "current_currency": currency,
+            "current_date_format": date_format,
+            "current_theme": theme,
+            "unread_notifications_count": unread_count,
             "currency_symbol": CURRENCY_SYMBOLS.get(currency, "₹"),
             "csrf_token": generate_csrf_token,
             "format_money": lambda amt: format_currency(amt, currency),
+            "static_version": _compute_static_version(app),
         }
 
     app.jinja_env.filters["money"] = lambda amt: format_currency(
         amt, g.user_settings["currency"] if getattr(g, "user_settings", None) else DEFAULT_CURRENCY
+    )
+    app.jinja_env.filters["fmt_date"] = lambda raw: format_date_value(
+        raw, g.user_settings.get("date_format", "YYYY-MM-DD") if getattr(g, "user_settings", None) else "YYYY-MM-DD"
     )
 
     # Register blueprints
     from app.routes.auth import bp as auth_bp
     from app.routes.dashboard import bp as dashboard_bp
     from app.routes.transactions import bp as transactions_bp
+    from app.routes.budgets import bp as budgets_bp
+    from app.routes.notifications import bp as notifications_bp
+    from app.routes.settings import bp as settings_bp
     from app.routes.pages import bp as pages_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(transactions_bp)
+    app.register_blueprint(budgets_bp)
+    app.register_blueprint(notifications_bp)
+    app.register_blueprint(settings_bp)
     app.register_blueprint(pages_bp)
 
     # Error handlers (never expose internal stack traces or sensitive details)

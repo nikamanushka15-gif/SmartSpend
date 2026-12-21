@@ -6,6 +6,7 @@ from flask import Blueprint, g, jsonify, render_template, request
 from app.constants import CURRENCY_SYMBOLS, PAYMENT_METHODS
 from app.db import get_db
 from app.security import login_required
+from app.services.budgets import current_period_month, get_budgets_with_progress
 from app.services.finance import (
     build_smart_insights,
     get_dashboard_summary,
@@ -29,7 +30,35 @@ def index():
     summary = get_dashboard_summary(db, user_id)
     month_categories = get_expense_category_breakdown(db, user_id, scope="month")
     recent_transactions = get_recent_transactions(db, user_id, limit=8)
+    dashboard_budgets = get_budgets_with_progress(db, user_id, current_period_month())
     insights = build_smart_insights(summary, month_categories, currency_symbol=symbol)
+
+    # Append factual budget threshold insights from real current-month budgets
+    for b in dashboard_budgets:
+        if b["status"] == "exceeded":
+            insights.append(
+                {
+                    "kind": "fact",
+                    "badge": "Budget Alert",
+                    "tone": "danger",
+                    "text": (
+                        f"Your budget \"{b['name']}\" has been exceeded at {b['percentage']}% "
+                        f"({symbol}{b['spent']:,.2f} of {symbol}{b['budget_amount']:,.2f})."
+                    ),
+                }
+            )
+        elif b["status"] == "warning":
+            insights.append(
+                {
+                    "kind": "fact",
+                    "badge": "Budget Alert",
+                    "tone": "warning",
+                    "text": (
+                        f"Your budget \"{b['name']}\" has reached {b['percentage']}% usage "
+                        f"({symbol}{b['remaining']:,.2f} remaining)."
+                    ),
+                }
+            )
 
     expense_categories = get_user_categories(db, user_id, kind="expense")
     income_sources = get_user_categories(db, user_id, kind="income")
@@ -42,6 +71,7 @@ def index():
         summary=summary,
         month_categories=month_categories,
         recent_transactions=recent_transactions,
+        dashboard_budgets=dashboard_budgets,
         insights=insights,
         expense_categories=expense_categories,
         income_sources=income_sources,

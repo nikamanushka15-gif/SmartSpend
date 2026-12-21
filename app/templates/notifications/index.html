@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+
+{% block topbar_actions %}
+{% if unread_count > 0 %}
+<form method="POST" action="{{ url_for('notifications.mark_all') }}" style="margin:0;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-secondary btn-sm">
+        <i data-lucide="check-check"></i>
+        <span class="btn-label">Mark All Read</span>
+    </button>
+</form>
+{% endif %}
+{% if total_count > 0 %}
+<form method="POST" action="{{ url_for('notifications.clear') }}" style="margin:0;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="scope" value="all">
+    <button type="submit" class="btn btn-danger btn-sm">
+        <i data-lucide="trash-2"></i>
+        <span class="btn-label">Clear All</span>
+    </button>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <div class="pill-tabs" role="tablist" aria-label="Notification filter">
+            <a href="{{ url_for('notifications.index', filter='all') }}" class="pill-tab {% if status_filter == 'all' %}active{% endif %}">
+                All ({{ total_count }})
+            </a>
+            <a href="{{ url_for('notifications.index', filter='unread') }}" class="pill-tab {% if status_filter == 'unread' %}active{% endif %}">
+                Unread ({{ unread_count }})
+            </a>
+            <a href="{{ url_for('notifications.index', filter='read') }}" class="pill-tab {% if status_filter == 'read' %}active{% endif %}">
+                Read ({{ total_count - unread_count }})
+            </a>
+        </div>
+
+        {% if total_count > unread_count %}
+        <form method="POST" action="{{ url_for('notifications.clear') }}" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="scope" value="read">
+            <button type="submit" class="btn btn-ghost btn-sm">Clear read</button>
+        </form>
+        {% endif %}
+    </div>
+
+    {% if notifications %}
+        <div class="notification-list">
+            {% for n in notifications %}
+            <article class="notification-item sev-{{ n.severity }} {% if not n.is_read %}unread{% endif %}">
+                <div class="notif-icon" aria-hidden="true">
+                    {% if n.notif_type == 'budget_exceeded' %}
+                        <i data-lucide="alert-octagon"></i>
+                    {% elif n.notif_type == 'budget_warning' %}
+                        <i data-lucide="alert-triangle"></i>
+                    {% else %}
+                        <i data-lucide="bell"></i>
+                    {% endif %}
+                </div>
+
+                <div class="notif-body">
+                    <div class="notif-title-row">
+                        <h2 class="notif-title">{{ n.title }}</h2>
+                        {% if not n.is_read %}
+                            <span class="badge badge-phase" style="font-size: 10px;">Unread</span>
+                        {% endif %}
+                    </div>
+                    <p class="notif-message">{{ n.message }}</p>
+                    <div class="notif-meta">
+                        <span class="tabular">{{ n.created_at[:10] | fmt_date }}</span>
+                        <span>·</span>
+                        <span>{{ n.created_at[11:16] }} UTC</span>
+                        {% if n.period_month %}
+                            <span>·</span>
+                            <a href="{{ url_for('budgets.index', month=n.period_month) }}">View budget</a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="notif-actions">
+                    {% if not n.is_read %}
+                    <form method="POST" action="{{ url_for('notifications.mark_read', notif_id=n.id) }}" style="margin:0;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="filter" value="{{ status_filter }}">
+                        <button type="submit" class="btn btn-secondary btn-sm" title="Mark as read">
+                            <i data-lucide="check"></i> Read
+                        </button>
+                    </form>
+                    {% endif %}
+                    <form method="POST" action="{{ url_for('notifications.delete', notif_id=n.id) }}" style="margin:0;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="filter" value="{{ status_filter }}">
+                        <button type="submit" class="btn btn-ghost btn-sm" title="Remove notification" aria-label="Remove notification">
+                            <i data-lucide="x"></i>
+                        </button>
+                    </form>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <div class="empty-icon"><i data-lucide="bell-off"></i></div>
+            <p class="empty-title">
+                {% if status_filter == 'unread' %}
+                    You're all caught up
+                {% else %}
+                    No notifications yet
+                {% endif %}
+            </p>
+            <p class="empty-desc">SmartSpend will automatically alert you when any budget reaches 80% usage or is exceeded — with no duplicates for the same budget and month.</p>
+            <a href="{{ url_for('budgets.index') }}" class="btn btn-primary btn-sm">
+                <i data-lucide="wallet"></i> Manage Budgets
+            </a>
+        </div>
+    {% endif %}
+</div>
+
+<div class="card" style="margin-top: 18px;">
+    <div style="display:flex; gap:12px; align-items:flex-start;">
+        <div class="empty-icon" style="width:38px; height:38px; flex-shrink:0;"><i data-lucide="message-square"></i></div>
+        <div>
+            <h3 class="card-title">WhatsApp Notifications</h3>
+            <p class="card-subtitle" style="margin-top:4px;">
+                Status: <strong>Not connected.</strong> WhatsApp delivery via Twilio or WhatsApp Business Platform is planned for Phase 4 and requires provider credentials and explicit opt-in.
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

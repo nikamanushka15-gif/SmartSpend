@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<div class="settings-grid">
+    <!-- Profile Settings -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Profile Information</h2>
+                <p class="card-subtitle">Update your display name and account email</p>
+            </div>
+            <span class="kpi-icon blue" aria-hidden="true"><i data-lucide="user"></i></span>
+        </div>
+
+        <form method="POST" action="{{ url_for('settings.update_profile') }}" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+                <label for="profileName" class="form-label">Full Name</label>
+                <input type="text" id="profileName" name="full_name" class="form-control" value="{{ g.user.full_name }}" minlength="2" maxlength="80" required>
+            </div>
+
+            <div class="form-group">
+                <label for="profileEmail" class="form-label">Email Address</label>
+                <input type="email" id="profileEmail" name="email" class="form-control" value="{{ g.user.email }}" required>
+            </div>
+
+            <div class="form-group">
+                <span class="form-label">Member Since</span>
+                <span class="text-secondary tabular" style="font-size: 13px;">{{ g.user.created_at[:10] | fmt_date }}</span>
+            </div>
+
+            <div>
+                <button type="submit" class="btn btn-primary">
+                    <i data-lucide="save"></i> Save Profile
+                </button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Display Preferences -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Preferences</h2>
+                <p class="card-subtitle">Currency, date format, and theme across SmartSpend</p>
+            </div>
+            <span class="kpi-icon cyan" aria-hidden="true"><i data-lucide="sliders-horizontal"></i></span>
+        </div>
+
+        <form method="POST" action="{{ url_for('settings.update_preferences') }}" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+                <label for="prefCurrency" class="form-label">Currency</label>
+                <select id="prefCurrency" name="currency" class="form-control">
+                    {% for code, sym in currencies.items() %}
+                        <option value="{{ code }}" {% if user_settings.currency == code %}selected{% endif %}>
+                            {{ code }} ({{ sym }}){% if code == 'INR' %} — Default{% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="prefDateFormat" class="form-label">Date Format</label>
+                <select id="prefDateFormat" name="date_format" class="form-control">
+                    {% for code, _, example in date_formats %}
+                        <option value="{{ code }}" {% if user_settings.date_format == code %}selected{% endif %}>
+                            {{ code }} (e.g. {{ example }})
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <span class="form-label">Theme Preference</span>
+                <div class="theme-options">
+                    {% for code, label, desc in themes %}
+                    <label class="theme-option {% if user_settings.theme == code %}selected{% endif %}">
+                        <input type="radio" name="theme" value="{{ code }}" {% if user_settings.theme == code %}checked{% endif %}>
+                        <span class="theme-swatch swatch-{{ code }}" aria-hidden="true"></span>
+                        <span>
+                            <strong>{{ label }}</strong>
+                            <small>{{ desc }}</small>
+                        </span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div>
+                <button type="submit" class="btn btn-primary">
+                    <i data-lucide="check"></i> Save Preferences
+                </button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Change Password -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Change Password</h2>
+                <p class="card-subtitle">Keep your account protected with a strong password</p>
+            </div>
+            <span class="kpi-icon green" aria-hidden="true"><i data-lucide="shield-check"></i></span>
+        </div>
+
+        <form method="POST" action="{{ url_for('settings.change_password') }}" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+                <label for="currPassword" class="form-label">Current Password</label>
+                <div class="input-with-icon">
+                    <input type="password" id="currPassword" name="current_password" class="form-control" autocomplete="current-password" required>
+                    <button type="button" class="input-toggle-btn" data-toggle-password="currPassword" aria-label="Show password">
+                        <i data-lucide="eye"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="newPassword" class="form-label">New Password</label>
+                <div class="input-with-icon">
+                    <input type="password" id="newPassword" name="new_password" class="form-control" autocomplete="new-password" minlength="8" required>
+                    <button type="button" class="input-toggle-btn" data-toggle-password="newPassword" aria-label="Show password">
+                        <i data-lucide="eye"></i>
+                    </button>
+                </div>
+                <span class="field-hint">Minimum 8 characters with at least one letter and one number.</span>
+            </div>
+
+            <div class="form-group">
+                <label for="confirmNewPassword" class="form-label">Confirm New Password</label>
+                <div class="input-with-icon">
+                    <input type="password" id="confirmNewPassword" name="confirm_password" class="form-control" autocomplete="new-password" required>
+                    <button type="button" class="input-toggle-btn" data-toggle-password="confirmNewPassword" aria-label="Show password">
+                        <i data-lucide="eye"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div>
+                <button type="submit" class="btn btn-primary">
+                    <i data-lucide="key-round"></i> Update Password
+                </button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Account Actions & Shortcuts -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Quick Links &amp; Session</h2>
+                <p class="card-subtitle">Manage custom categories or sign out of SmartSpend</p>
+            </div>
+            <span class="kpi-icon red" aria-hidden="true"><i data-lucide="settings"></i></span>
+        </div>
+
+        <div class="auth-form">
+            <a href="{{ url_for('transactions.expenses') }}" class="btn btn-secondary btn-full" style="justify-content: flex-start;">
+                <i data-lucide="tag"></i>
+                <span>Manage Custom Expense Categories</span>
+            </a>
+
+            <a href="{{ url_for('notifications.index') }}" class="btn btn-secondary btn-full" style="justify-content: flex-start;">
+                <i data-lucide="bell"></i>
+                <span>Open Notification Center</span>
+            </a>
+
+            <div class="alert alert-info" style="margin-top: 6px;">
+                <i data-lucide="plug-zap"></i>
+                <span>WhatsApp notification linking will be enabled in Phase 4 once provider API keys are configured.</span>
+            </div>
+
+            <form method="POST" action="{{ url_for('auth.logout') }}" style="margin-top: 4px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-danger btn-full">
+                    <i data-lucide="log-out"></i>
+                    <span>Log out of {{ g.user.email }}</span>
+                </button>
+            </form>
+        </div>
+    </section>
+</div>
+{% endblock %}

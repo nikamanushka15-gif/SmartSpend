@@ -1,7 +1,13 @@
--- SmartSpend Initial Database Schema (Phase 1)
+-- SmartSpend Database Schema (Phase 1 + Phase 2A)
 -- Foreign keys are enabled on every SQLite connection in app/db.py.
 
 PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,3 +75,50 @@ CREATE INDEX IF NOT EXISTS idx_transactions_user_type_date
 
 CREATE INDEX IF NOT EXISTS idx_transactions_user_category
     ON transactions (user_id, category_id);
+
+-- Phase 2A: Budgets (overall monthly when category_id IS NULL, or category-wise)
+CREATE TABLE IF NOT EXISTS budgets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    category_id INTEGER,
+    name TEXT NOT NULL,
+    period_month TEXT NOT NULL CHECK (period_month GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]'),
+    amount REAL NOT NULL CHECK (amount > 0),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE CASCADE
+);
+
+-- At most one overall budget and one budget per category per user per month
+CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_unique_scope
+    ON budgets (user_id, period_month, COALESCE(category_id, 0));
+
+CREATE INDEX IF NOT EXISTS idx_budgets_user_period
+    ON budgets (user_id, period_month);
+
+-- Phase 2A: In-app Notification Center
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    budget_id INTEGER,
+    notif_type TEXT NOT NULL CHECK (notif_type IN ('budget_warning', 'budget_exceeded', 'system')),
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'info' CHECK (severity IN ('info', 'warning', 'danger', 'success')),
+    period_month TEXT,
+    -- Dedup key prevents duplicate notifications for the same budget, period, and threshold
+    dedup_key TEXT,
+    is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    read_at TEXT,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    FOREIGN KEY (budget_id) REFERENCES budgets (id) ON DELETE SET NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_unique_dedup
+    ON notifications (user_id, dedup_key)
+    WHERE dedup_key IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_read
+    ON notifications (user_id, is_read, created_at DESC, id DESC);

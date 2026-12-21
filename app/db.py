@@ -1,4 +1,4 @@
-"""SQLite database helpers and safe schema initialization."""
+"""SQLite database helpers, safe schema initialization, and versioned migrations."""
 
 import sqlite3
 from pathlib import Path
@@ -6,6 +6,59 @@ import click
 from flask import current_app, g
 
 from app.constants import DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_SOURCES
+
+# Ordered, idempotent SQL migrations applied safely on startup and via CLI.
+# Each entry is (version, name, sql_script).
+MIGRATIONS: list[tuple[int, str, str]] = [
+    (
+        2,
+        "phase2a_budgets_and_notifications",
+        """
+        CREATE TABLE IF NOT EXISTS budgets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            category_id INTEGER,
+            name TEXT NOT NULL,
+            period_month TEXT NOT NULL CHECK (period_month GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]'),
+            amount REAL NOT NULL CHECK (amount > 0),
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+            FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE CASCADE
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_unique_scope
+            ON budgets (user_id, period_month, COALESCE(category_id, 0));
+
+        CREATE INDEX IF NOT EXISTS idx_budgets_user_period
+            ON budgets (user_id, period_month);
+
+        CREATE TABLE IF NOT EXISTS notifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            budget_id INTEGER,
+            notif_type TEXT NOT NULL CHECK (notif_type IN ('budget_warning', 'budget_exceeded', 'system')),
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            severity TEXT NOT NULL DEFAULT 'info' CHECK (severity IN ('info', 'warning', 'danger', 'success')),
+            period_month TEXT,
+            dedup_key TEXT,
+            is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            read_at TEXT,
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+            FOREIGN KEY (budget_id) REFERENCES budgets (id) ON DELETE SET NULL
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_unique_dedup
+            ON notifications (user_id, dedup_key)
+            WHERE dedup_key IS NOT NULL;
+
+        CREATE INDEX IF NOT EXISTS idx_notifications_user_read
+            ON notifications (user_id, is_read, created_at DESC, id DESC);
+        """,
+    ),
+]
 
 
 def get_db() -> sqlite3.Connection:
@@ -29,6 +82,64 @@ def close_db(error=None) -> None:
     db = g.pop("db", None)
     if db is not None:
         db.close()
+
+
+def _table_exists(db: sqlite3.Connection, table_name: str) -> bool:
+    row = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (table_name,),
+    ).fetchone()
+    return row is not None
+
+
+def _ensure_column(db: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    """Safely add a column to an existing table if it is missing."""
+    cols = {row["name"] for row in db.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in cols:
+        db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def run_migrations(db: sqlite3.Connection) -> list[str]:
+    """Apply any unapplied versioned migrations safely without losing existing data."""
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+        """
+    )
+
+    applied_rows = db.execute("SELECT version FROM schema_migrations").fetchall()
+    applied = {int(r["version"]) for r in applied_rows}
+    newly_applied: list[str] = []
+
+    # Record baseline Phase 1 schema as version 1 if core tables exist
+    if 1 not in applied and _table_exists(db, "users") and _table_exists(db, "transactions"):
+        db.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (1, 'initial_phase1_schema')"
+        )
+        applied.add(1)
+        newly_applied.append("1:initial_phase1_schema")
+
+    # Safety check for legacy user_settings columns
+    if _table_exists(db, "user_settings"):
+        _ensure_column(db, "user_settings", "currency", "TEXT NOT NULL DEFAULT 'INR'")
+        _ensure_column(db, "user_settings", "date_format", "TEXT NOT NULL DEFAULT 'YYYY-MM-DD'")
+        _ensure_column(db, "user_settings", "theme", "TEXT NOT NULL DEFAULT 'dark'")
+
+    for version, name, sql_script in MIGRATIONS:
+        if version not in applied:
+            db.executescript(sql_script)
+            db.execute(
+                "INSERT INTO schema_migrations (version, name) VALUES (?, ?)",
+                (version, name),
+            )
+            newly_applied.append(f"{version}:{name}")
+
+    db.commit()
+    return newly_applied
 
 
 def seed_default_categories(db: sqlite3.Connection) -> None:
@@ -55,11 +166,15 @@ def seed_default_categories(db: sqlite3.Connection) -> None:
 
 
 def init_db() -> None:
-    """Create tables from schema.sql and seed default categories."""
+    """Create tables if missing, run safe migrations, and seed default categories."""
     db = get_db()
-    schema_path = Path(__file__).resolve().parent / "schema.sql"
-    schema_sql = schema_path.read_text(encoding="utf-8")
-    db.executescript(schema_sql)
+    # If this is an existing Phase 1 database, migrate it safely BEFORE running full schema.sql
+    is_fresh = not _table_exists(db, "users")
+    if is_fresh:
+        schema_path = Path(__file__).resolve().parent / "schema.sql"
+        db.executescript(schema_path.read_text(encoding="utf-8"))
+
+    run_migrations(db)
     seed_default_categories(db)
 
 
@@ -67,14 +182,25 @@ def init_db() -> None:
 def init_db_command() -> None:
     """CLI command: flask init-db."""
     init_db()
-    click.echo("Initialized the SmartSpend database.")
+    click.echo("Initialized and migrated the SmartSpend database.")
+
+
+@click.command("migrate-db")
+def migrate_db_command() -> None:
+    """CLI command: flask migrate-db."""
+    applied = run_migrations(get_db())
+    if applied:
+        click.echo(f"Applied migrations: {', '.join(applied)}")
+    else:
+        click.echo("Database schema is already up to date.")
 
 
 def init_app(app) -> None:
-    """Register database teardown and CLI command on the Flask app."""
+    """Register database teardown and CLI commands on the Flask app."""
     app.teardown_appcontext(close_db)
     app.cli.add_command(init_db_command)
+    app.cli.add_command(migrate_db_command)
 
-    # Ensure schema exists safely on startup (idempotent IF NOT EXISTS).
+    # Ensure schema exists and is migrated safely on startup.
     with app.app_context():
         init_db()

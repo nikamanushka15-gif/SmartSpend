@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}Budgets{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="btn btn-primary btn-sm" id="addBudgetBtn">
+    <i data-lucide="plus"></i>
+    <span class="btn-label">New Budget</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<!-- Month Navigator -->
+<div class="month-nav-bar">
+    <div class="month-nav-group">
+        <a href="{{ url_for('budgets.index', month=prev_month) }}" class="btn btn-secondary btn-sm" aria-label="Previous month">
+            <i data-lucide="chevron-left"></i>
+        </a>
+        <span class="month-nav-label">{{ period_label }}</span>
+        <a href="{{ url_for('budgets.index', month=next_month) }}" class="btn btn-secondary btn-sm" aria-label="Next month">
+            <i data-lucide="chevron-right"></i>
+        </a>
+        {% if period_month != current_month %}
+            <a href="{{ url_for('budgets.index', month=current_month) }}" class="btn btn-ghost btn-sm">Today</a>
+        {% endif %}
+    </div>
+
+    <form method="GET" action="{{ url_for('budgets.index') }}" class="month-picker-form">
+        <label for="jumpMonth" class="text-muted" style="font-size: 12px;">Jump to:</label>
+        <input type="month" id="jumpMonth" name="month" class="form-control" value="{{ period_month }}" style="width: 160px; padding: 6px 10px;">
+        <button type="submit" class="btn btn-secondary btn-sm">Go</button>
+    </form>
+</div>
+
+<!-- Summary Strip -->
+<section class="summary-strip summary-strip-4" aria-label="Budget summary">
+    <div class="strip-item">
+        <span class="strip-label">Active Budgets</span>
+        <span class="strip-value">{{ summary.count }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">On Track</span>
+        <span class="strip-value text-positive">{{ summary.on_track_count }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">At 80%+ Warning</span>
+        <span class="strip-value text-warning">{{ summary.warning_count }}</span>
+    </div>
+    <div class="strip-item">
+        <span class="strip-label">Exceeded</span>
+        <span class="strip-value text-negative">{{ summary.exceeded_count }}</span>
+    </div>
+</section>
+
+{% if budgets %}
+    <section class="budget-grid" aria-label="Budgets list">
+        {% for b in budgets %}
+        <article class="card budget-card budget-{{ b.status }}">
+            <div class="budget-card-header">
+                <div class="budget-title-group">
+                    <span class="color-dot" style="background: {{ b.category_color }}; width: 10px; height: 10px;"></span>
+                    <div>
+                        <h2 class="card-title">{{ b.name }}</h2>
+                        <p class="card-subtitle">
+                            {% if b.is_overall %}
+                                Overall Monthly Budget
+                            {% else %}
+                                {{ b.category_name }} Category
+                            {% endif %}
+                            · {{ b.period_label }}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="row-actions">
+                    {% if b.status == 'exceeded' %}
+                        <span class="badge badge-expense">Exceeded</span>
+                    {% elif b.status == 'warning' %}
+                        <span class="badge badge-warning">80%+ Used</span>
+                    {% else %}
+                        <span class="badge badge-income">On Track</span>
+                    {% endif %}
+                    <button type="button" class="btn btn-ghost btn-sm" data-edit-budget="{{ b.id }}" aria-label="Edit {{ b.name }}">
+                        <i data-lucide="pencil"></i>
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-delete-budget="{{ b.id }}" data-delete-name="{{ b.name }}" aria-label="Delete {{ b.name }}">
+                        <i data-lucide="trash-2"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="budget-progress-meta">
+                <span class="tabular" style="font-size: 18px; font-weight: 700;">{{ b.spent | money }}</span>
+                <span class="text-muted tabular" style="font-size: 13px;">of {{ b.budget_amount | money }}</span>
+                <span class="budget-pct tabular {% if b.status == 'exceeded' %}text-negative{% elif b.status == 'warning' %}text-warning{% else %}text-accent{% endif %}">
+                    {{ b.percentage }}%
+                </span>
+            </div>
+
+            <div class="progress-track" role="progressbar" aria-valuenow="{{ b.bar_percentage }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ b.name }} usage">
+                <div class="progress-fill {{ b.status }}" style="width: {{ b.bar_percentage }}%;"></div>
+            </div>
+
+            <div class="budget-footer">
+                {% if b.remaining >= 0 %}
+                    <span class="text-secondary tabular">Remaining: <strong class="text-positive">{{ b.remaining | money }}</strong></span>
+                {% else %}
+                    <span class="text-secondary tabular">Over budget by: <strong class="text-negative">{{ (b.remaining | abs) | money }}</strong></span>
+                {% endif %}
+                <a href="{{ url_for('transactions.expenses', category_id=b.category_id or '') }}" class="text-accent" style="font-size: 12px;">
+                    View expenses →
+                </a>
+            </div>
+        </article>
+        {% endfor %}
+    </section>
+
+    {% if summary.category_count > 0 %}
+    <div class="card" style="margin-top: 18px;">
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; align-items:center;">
+            <div>
+                <h3 class="card-title">Category Budgets Combined</h3>
+                <p class="card-subtitle">Sum of your {{ summary.category_count }} category-wise budget{{ '' if summary.category_count == 1 else 's' }} (excludes overall monthly budget to prevent double-counting).</p>
+            </div>
+            <div style="display:flex; gap:20px; flex-wrap:wrap;" class="tabular">
+                <div>
+                    <span class="text-muted" style="font-size:11.5px; display:block;">Allocated</span>
+                    <strong>{{ summary.category_budgeted | money }}</strong>
+                </div>
+                <div>
+                    <span class="text-muted" style="font-size:11.5px; display:block;">Spent</span>
+                    <strong class="text-negative">{{ summary.category_spent | money }}</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+{% else %}
+    <div class="card">
+        <div class="empty-state">
+            <div class="empty-icon"><i data-lucide="wallet"></i></div>
+            <p class="empty-title">No budgets set for {{ period_label }}</p>
+            <p class="empty-desc">Create an overall monthly budget or category-wise limits to track spending progress and receive automatic 80% and exceeded alerts.</p>
+            <button type="button" class="btn btn-primary btn-sm" id="addBudgetEmptyBtn">
+                <i data-lucide="plus"></i> Create Your First Budget
+            </button>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block modals %}
+<!-- Add / Edit Budget Modal -->
+<div class="modal-overlay" id="budgetModal" role="dialog" aria-modal="true" aria-labelledby="budgetModalTitle">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h2 class="modal-title" id="budgetModalTitle">New Budget</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <form id="budgetForm" method="POST" action="{{ url_for('budgets.add_budget') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-body">
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <label for="budgetName" class="form-label">Budget Name (optional)</label>
+                    <input type="text" id="budgetName" name="name" class="form-control" placeholder="Auto-named if left blank" maxlength="80">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <label for="budgetCategory" class="form-label">Scope / Category</label>
+                    <select id="budgetCategory" name="category_id" class="form-control">
+                        <option value="">Overall Monthly Budget (All Expenses)</option>
+                        {% for c in expense_categories %}
+                            <option value="{{ c.id }}">{{ c.name }}{% if not c.is_default %} (Custom){% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="budgetPeriod" class="form-label">Month</label>
+                        <input type="month" id="budgetPeriod" name="period_month" class="form-control" value="{{ period_month }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="budgetAmount" class="form-label">Limit ({{ currency_symbol }})</label>
+                        <input type="number" id="budgetAmount" name="amount" class="form-control tabular" placeholder="5000.00" step="0.01" min="0.01" required>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary" id="budgetSubmitBtn">Save Budget</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Delete Budget Confirmation Modal -->
+<div class="modal-overlay" id="deleteBudgetModal" role="dialog" aria-modal="true" aria-labelledby="deleteBudgetTitle">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h2 class="modal-title" id="deleteBudgetTitle">Delete Budget</h2>
+            <button type="button" class="btn btn-ghost" data-close-modal aria-label="Close modal">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <form id="deleteBudgetForm" method="POST" action="">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-body">
+                <p class="text-secondary" style="font-size: 13.5px;">
+                    Delete <strong id="deleteBudgetName" style="color: var(--text-primary);">this budget</strong>?
+                    Your recorded expenses will not be affected.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-danger">Delete</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    window.SMARTSPEND_BUDGET_MONTH = {{ period_month | tojson }};
+</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/budgets.js') }}" defer></script>
+{% endblock %}

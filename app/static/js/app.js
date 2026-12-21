@@ -107,4 +107,13 @@
         const meta = document.querySelector('meta[name="csrf-token"]');
         return meta ? meta.getAttribute("content") : "";
     };
+
+    // Instant visual selection for theme option cards
+    document.querySelectorAll('.theme-option input[type="radio"]').forEach((radio) => {
+        radio.addEventListener("change", () => {
+            document.querySelectorAll(".theme-option").forEach((card) => card.classList.remove("selected"));
+            const parent = radio.closest(".theme-option");
+            if (parent) parent.classList.add("selected");
+        });
+    });
 })();

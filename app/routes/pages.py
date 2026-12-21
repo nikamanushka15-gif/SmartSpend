@@ -19,12 +19,6 @@ def _render_upcoming(key: str):
     )
 
 
-@bp.route("/budgets")
-@login_required
-def budgets():
-    return _render_upcoming("budgets")
-
-
 @bp.route("/analytics")
 @login_required
 def analytics():
@@ -71,15 +65,3 @@ def assistant():
 @login_required
 def reports():
     return _render_upcoming("reports")
-
-
-@bp.route("/notifications")
-@login_required
-def notifications():
-    return _render_upcoming("notifications")
-
-
-@bp.route("/settings")
-@login_required
-def settings():
-    return _render_upcoming("settings")

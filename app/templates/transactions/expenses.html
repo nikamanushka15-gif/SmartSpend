@@ -28,8 +28,22 @@
     </div>
 </section>
 
-<div class="card" style="margin-bottom: 18px;">
-    <form method="GET" action="{{ url_for('transactions.expenses') }}" class="filter-bar">
+<div class="card filter-panel-card" style="margin-bottom: 18px;">
+    {% set has_active_filters = filters.q or filters.category_id or filters.payment_method or filters.date_from or filters.date_to or (filters.sort and filters.sort != 'date_desc') %}
+    <div class="filter-panel-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+            <i data-lucide="sliders-horizontal" style="width:16px; height:16px; color: var(--accent-light);"></i>
+            <h2 class="filter-panel-title">Search &amp; Filter Expenses</h2>
+            {% if has_active_filters %}
+                <span class="badge badge-phase">Filters active</span>
+            {% endif %}
+        </div>
+        {% if has_active_filters %}
+            <a href="{{ url_for('transactions.expenses') }}" class="btn btn-ghost btn-sm">Clear all filters</a>
+        {% endif %}
+    </div>
+
+    <form method="GET" action="{{ url_for('transactions.expenses') }}" class="filter-bar" role="search" aria-label="Filter expenses">
         <div class="form-group search-group">
             <label for="expQ" class="form-label">Search</label>
             <input type="text" id="expQ" name="q" class="form-control" value="{{ filters.q }}" placeholder="Title, category, or notes">
@@ -58,12 +72,12 @@
         </div>
 
         <div class="form-group">
-            <label for="expFrom" class="form-label">From</label>
+            <label for="expFrom" class="form-label">From Date</label>
             <input type="date" id="expFrom" name="date_from" class="form-control" value="{{ filters.date_from }}">
         </div>
 
         <div class="form-group">
-            <label for="expTo" class="form-label">To</label>
+            <label for="expTo" class="form-label">To Date</label>
             <input type="date" id="expTo" name="date_to" class="form-control" value="{{ filters.date_to }}">
         </div>
 
@@ -80,12 +94,14 @@
 
         <div class="filter-actions">
             <button type="submit" class="btn btn-primary btn-sm">
-                <i data-lucide="filter"></i> Apply
+                <i data-lucide="filter"></i> Apply Filters
             </button>
             <a href="{{ url_for('transactions.expenses') }}" class="btn btn-secondary btn-sm">Reset</a>
         </div>
     </form>
+</div>
 
+<div class="card" style="margin-bottom: 18px;">
     {% if transactions %}
         <div class="table-wrap">
             <table class="data-table">
@@ -117,7 +133,7 @@
                             </span>
                         </td>
                         <td class="text-secondary">{{ tx.payment_method }}</td>
-                        <td class="text-secondary tabular">{{ tx.tx_date }}</td>
+                        <td class="text-secondary tabular">{{ tx.tx_date | fmt_date }}</td>
                         <td style="text-align:right;" class="text-negative tabular">
                             <strong>-{{ tx.amount | money }}</strong>
                         </td>
@@ -139,11 +155,19 @@
     {% else %}
         <div class="empty-state">
             <div class="empty-icon"><i data-lucide="trending-down"></i></div>
-            <p class="empty-title">No expenses recorded yet</p>
-            <p class="empty-desc">Log your spending to unlock category breakdowns and calculated insights on your dashboard.</p>
-            <button type="button" class="btn btn-primary btn-sm" data-add-tx="expense">
-                <i data-lucide="plus"></i> Add Expense
-            </button>
+            {% if has_active_filters %}
+                <p class="empty-title">No matching expenses</p>
+                <p class="empty-desc">No expenses match your current search or filter settings.</p>
+                <a href="{{ url_for('transactions.expenses') }}" class="btn btn-secondary btn-sm">
+                    <i data-lucide="rotate-ccw"></i> Clear Filters
+                </a>
+            {% else %}
+                <p class="empty-title">No expenses recorded yet</p>
+                <p class="empty-desc">Log your spending to unlock category breakdowns and calculated insights on your dashboard.</p>
+                <button type="button" class="btn btn-primary btn-sm" data-add-tx="expense">
+                    <i data-lucide="plus"></i> Add Expense
+                </button>
+            {% endif %}
         </div>
     {% endif %}
 </div>

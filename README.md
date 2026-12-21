@@ -16,37 +16,47 @@ SmartSpent/
 │   ├── __init__.py              # Application factory, security headers, CSRF & filters
 │   ├── config.py                # Environment-based Flask configuration
 │   ├── constants.py             # Default categories, sources, currencies, nav & roadmap metadata
-│   ├── db.py                    # SQLite connection, foreign key enforcement & seeding
-│   ├── schema.sql               # Relational database schema with indexes & constraints
+│   ├── db.py                    # SQLite connection, foreign keys, versioned migrations & seeding
+│   ├── schema.sql               # Relational schema (core + Phase 2A tables, indexes & constraints)
 │   ├── security.py              # CSRF tokens, login_required, input validation helpers
 │   ├── services/
 │   │   ├── __init__.py
-│   │   └── finance.py           # User-scoped calculations, queries, charts & insights
+│   │   ├── finance.py           # User-scoped calculations, queries, charts & insights
+│   │   ├── budgets.py           # Budget progress math & deduplicated threshold alerts
+│   │   └── notifications.py     # In-app notification center queries & read/clear ops
 │   ├── routes/
 │   │   ├── __init__.py
 │   │   ├── auth.py              # Register, login, logout, forgot-password status
-│   │   ├── dashboard.py         # Dashboard page & /api/dashboard/charts endpoint
+│   │   ├── dashboard.py         # Dashboard page, budgets widget & /api/dashboard/charts
 │   │   ├── transactions.py      # Transactions, Income, Expenses & custom categories CRUD
-│   │   └── pages.py             # Honest Phase 2–4 roadmap pages for remaining sidebar links
+│   │   ├── budgets.py           # Monthly overall & category-wise budgets CRUD + API
+│   │   ├── notifications.py     # Notification center (filter, mark read, clear)
+│   │   ├── settings.py          # Profile, password change, currency, date format, theme
+│   │   └── pages.py             # Honest roadmap pages for remaining upcoming modules
 │   ├── static/
-│   │   ├── css/style.css        # Modern dark-navy fintech SaaS design system
+│   │   ├── css/style.css        # Fintech SaaS design system (Dark Navy, Midnight, Light themes)
 │   │   └── js/
-│   │       ├── app.js           # Sidebar drawer, modals, alerts, password visibility toggle
+│   │       ├── app.js           # Sidebar drawer, modals, alerts, password & theme toggles
 │   │       ├── transactions.js  # Add/edit/delete transaction & color picker UX
+│   │       ├── budgets.js       # Add/edit/delete budget modal UX
 │   │       └── dashboard.js     # Chart.js visualizations from /api/dashboard/charts
 │   └── templates/
 │       ├── base.html
 │       ├── auth/
+│       ├── budgets/
 │       ├── components/
 │       ├── dashboard/
-│       ├── transactions/
+│       ├── notifications/
 │       ├── pages/
+│       ├── settings/
+│       ├── transactions/
 │       └── errors/
 ├── tests/
 │   ├── conftest.py
 │   ├── test_auth.py
 │   ├── test_transactions.py
-│   └── test_dashboard.py
+│   ├── test_dashboard.py
+│   └── test_phase2a.py
 ├── instance/                    # Gitignored runtime SQLite DB (created automatically)
 ├── .env.example                 # Safe template of environment variables
 ├── .gitignore
@@ -81,9 +91,10 @@ SmartSpent/
    ```
    Open `http://127.0.0.1:5000` in your browser. The SQLite database (`instance/smartspend.db`) and default categories are initialized automatically on startup.
 
-   You can also re-run schema initialization anytime using:
+   You can also re-run schema initialization or migrations anytime using:
    ```powershell
    flask --app run init-db
+   flask --app run migrate-db
    ```
 
 5. **Run automated tests**:
@@ -115,8 +126,28 @@ SmartSpent/
 - Unified Transactions page with live filtered summary strip
 - Automated pytest suite covering auth, CSRF, validation, CRUD, categories, filtering, dashboard math, and cross-user isolation
 
+### ✅ Completed — Phase 2A (Budgets, Notifications & Settings)
+- Safe versioned SQLite migration system (`schema_migrations` table + `flask migrate-db` CLI) preserving existing Phase 1 data
+- New relational tables with foreign keys, unique constraints, and indexes: `budgets` and `notifications`
+- **Budgets** (overall monthly & category-wise):
+  - Create, edit, delete, month navigation & jump-to-month
+  - Real `spent`, `remaining`, `percentage`, and status (`On Track`, `80%+ Used`, `Exceeded`) calculated directly from expense records using `Decimal` arithmetic
+  - Duplicate scope protection (at most one overall budget and one budget per category per user per month)
+  - Connected directly to the Dashboard's **Budget Progress** card and Smart Insights
+- **In-app Notification Center**:
+  - Read/unread status, filter (`All`, `Unread`, `Read`), mark single read, mark all read, delete single, clear read, clear all
+  - Topbar bell & sidebar unread count badges
+  - Exact threshold alerts automatically triggered at **>= 80% usage** and **> 100% exceeded**, deduplicated via partial `UNIQUE (user_id, dedup_key)` index so duplicates are never created for the same budget, period, and threshold
+- **Settings**:
+  - Edit profile (full name & unique email validation)
+  - Change password (requires current password, enforces strength rules & confirmation)
+  - Currency (`INR` default, `USD`, `EUR`, `GBP`) live across the entire app
+  - Date format (`YYYY-MM-DD`, `DD/MM/YYYY`, `MM/DD/YYYY`, `DD MMM YYYY`) live via `fmt_date` Jinja filter
+  - Theme preference (`Dark Navy`, `Midnight Slate`, `Light Studio`) applied dynamically via `data-theme`
+- Automated Phase 2A pytest suite covering CRUD, exact 79.99%/80%/100%/105%/125% thresholds, deduplication, notification actions, settings flows, cross-user isolation, and legacy Phase 1 → Phase 2A migration safety
+
 ### ⏳ Not Yet Implemented (Planned Phases)
-- **Phase 2:** Budgets (monthly & category-wise with 80% / exceeded alerts), full Analytics page, Savings Goals & contributions, In-app Notification Center, Settings (profile update, change password, currency/date preferences)
+- **Phase 2B:** Full Analytics page & Savings Goals (targets, contributions, visual progress)
 - **Phase 3:** Recurring Expenses (schedules + duplicate-safe occurrence tracking), Split Expenses (groups, equal/custom shares, settlements), Financial Calendar (month/week/day views), PDF (ReportLab) & Excel (OpenPyXL) report exports
 - **Phase 4 (External Integrations — require API keys):** Smart Shopping Assistant (Google Maps Platform & merchant/product APIs), AI Financial Assistant (LLM API + transparent rule-based fallback), WhatsApp Notifications (Twilio or WhatsApp Business Platform), SMTP password reset emails
 

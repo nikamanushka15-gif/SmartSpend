@@ -44,13 +44,30 @@ CURRENCY_SYMBOLS = {
 
 DEFAULT_CURRENCY = "INR"
 
+DATE_FORMATS = [
+    ("YYYY-MM-DD", "%Y-%m-%d", "2026-12-20"),
+    ("DD/MM/YYYY", "%d/%m/%Y", "20/12/2026"),
+    ("MM/DD/YYYY", "%m/%d/%Y", "12/20/2026"),
+    ("DD MMM YYYY", "%d %b %Y", "20 Dec 2026"),
+]
+
+DATE_FORMAT_STRFTIME = {code: fmt for code, fmt, _ in DATE_FORMATS}
+
+THEMES = [
+    ("dark", "Dark Navy (Default)", "Deep navy fintech theme with subtle blue accents"),
+    ("midnight", "Midnight Slate", "Ultra-dark charcoal slate with crisp contrast"),
+    ("light", "Light Studio", "Clean bright workspace with soft blue highlights"),
+]
+
+ALLOWED_THEMES = {code for code, _, _ in THEMES}
+
 # All 15 sidebar navigation items in exact required order
 NAV_ITEMS = [
     {"id": "dashboard", "label": "Dashboard", "icon": "layout-dashboard", "endpoint": "dashboard.index", "group": "Core", "phase": 1},
     {"id": "transactions", "label": "Transactions", "icon": "arrow-left-right", "endpoint": "transactions.index", "group": "Core", "phase": 1},
     {"id": "income", "label": "Income", "icon": "trending-up", "endpoint": "transactions.income", "group": "Core", "phase": 1},
     {"id": "expenses", "label": "Expenses", "icon": "trending-down", "endpoint": "transactions.expenses", "group": "Core", "phase": 1},
-    {"id": "budgets", "label": "Budgets", "icon": "wallet", "endpoint": "pages.budgets", "group": "Planning", "phase": 2},
+    {"id": "budgets", "label": "Budgets", "icon": "wallet", "endpoint": "budgets.index", "group": "Planning", "phase": 1},
     {"id": "analytics", "label": "Analytics", "icon": "bar-chart-3", "endpoint": "pages.analytics", "group": "Planning", "phase": 2},
     {"id": "savings", "label": "Savings Goals", "icon": "piggy-bank", "endpoint": "pages.savings", "group": "Planning", "phase": 2},
     {"id": "recurring", "label": "Recurring Expenses", "icon": "repeat", "endpoint": "pages.recurring", "group": "Planning", "phase": 3},
@@ -59,8 +76,8 @@ NAV_ITEMS = [
     {"id": "shopping", "label": "Smart Shopping", "icon": "shopping-bag", "endpoint": "pages.shopping", "group": "Smart", "phase": 4},
     {"id": "assistant", "label": "AI Assistant", "icon": "sparkles", "endpoint": "pages.assistant", "group": "Smart", "phase": 4},
     {"id": "reports", "label": "Reports", "icon": "file-text", "endpoint": "pages.reports", "group": "Tools", "phase": 3},
-    {"id": "notifications", "label": "Notifications", "icon": "bell", "endpoint": "pages.notifications", "group": "Account", "phase": 2},
-    {"id": "settings", "label": "Settings", "icon": "settings", "endpoint": "pages.settings", "group": "Account", "phase": 2},
+    {"id": "notifications", "label": "Notifications", "icon": "bell", "endpoint": "notifications.index", "group": "Account", "phase": 1},
+    {"id": "settings", "label": "Settings", "icon": "settings", "endpoint": "settings.index", "group": "Account", "phase": 1},
 ]
 
 # Metadata for clean, honest Phase 2+ roadmap pages

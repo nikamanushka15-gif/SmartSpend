@@ -1,0 +1,239 @@
+"""Budget progress calculations and threshold notification generation."""
+
+from datetime import date, datetime
+from decimal import Decimal
+import sqlite3
+
+from app.constants import CURRENCY_SYMBOLS, DEFAULT_CURRENCY
+from app.services.notifications import create_notification
+
+
+def current_period_month() -> str:
+    """Return the current calendar month formatted as YYYY-MM."""
+    return date.today().strftime("%Y-%m")
+
+
+def validate_period_month(raw: str) -> str | None:
+    """Validate and normalize a YYYY-MM period string."""
+    if not raw:
+        return None
+    try:
+        dt = datetime.strptime(str(raw).strip(), "%Y-%m")
+    except ValueError:
+        return None
+    return dt.strftime("%Y-%m")
+
+
+def month_bounds_from_period(period_month: str) -> tuple[str, str, str]:
+    """Return (start_iso, next_month_start_iso, readable_label) for YYYY-MM."""
+    dt = datetime.strptime(period_month, "%Y-%m").date()
+    start = dt.replace(day=1)
+    if start.month == 12:
+        next_start = date(start.year + 1, 1, 1)
+    else:
+        next_start = date(start.year, start.month + 1, 1)
+    return start.isoformat(), next_start.isoformat(), start.strftime("%B %Y")
+
+
+def adjacent_months(period_month: str) -> tuple[str, str]:
+    """Return (prev_month, next_month) as YYYY-MM strings."""
+    dt = datetime.strptime(period_month, "%Y-%m").date()
+    prev_dt = date(dt.year - 1, 12, 1) if dt.month == 1 else date(dt.year, dt.month - 1, 1)
+    next_dt = date(dt.year + 1, 1, 1) if dt.month == 12 else date(dt.year, dt.month + 1, 1)
+    return prev_dt.strftime("%Y-%m"), next_dt.strftime("%Y-%m")
+
+
+def _to_dec(value) -> Decimal:
+    return Decimal(str(value or 0))
+
+
+def get_budgets_with_progress(db: sqlite3.Connection, user_id: int, period_month: str) -> list[dict]:
+    """
+    Fetch all budgets for a user and month, computing spent, remaining,
+    percentage used, and status directly from real expense records.
+    """
+    start_iso, next_start_iso, period_label = month_bounds_from_period(period_month)
+
+    rows = db.execute(
+        """
+        SELECT
+            b.id,
+            b.user_id,
+            b.category_id,
+            b.name,
+            b.period_month,
+            b.amount,
+            COALESCE(c.name, 'All Expenses') AS category_name,
+            COALESCE(c.color, '#38bdf8') AS category_color
+        FROM budgets b
+        LEFT JOIN categories c ON c.id = b.category_id
+        WHERE b.user_id = ? AND b.period_month = ?
+        ORDER BY (b.category_id IS NULL) DESC, lower(COALESCE(c.name, b.name)) ASC
+        """,
+        (user_id, period_month),
+    ).fetchall()
+
+    if not rows:
+        return []
+
+    # Aggregate real expenses for this user and month once (avoids N+1 queries)
+    exp_rows = db.execute(
+        """
+        SELECT category_id, COALESCE(SUM(amount), 0) AS total
+        FROM transactions
+        WHERE user_id = ? AND type = 'expense' AND tx_date >= ? AND tx_date < ?
+        GROUP BY category_id
+        """,
+        (user_id, start_iso, next_start_iso),
+    ).fetchall()
+
+    by_category: dict[int | None, Decimal] = {}
+    total_month_expenses = Decimal("0")
+    for er in exp_rows:
+        amt = _to_dec(er["total"])
+        by_category[er["category_id"]] = amt
+        total_month_expenses += amt
+
+    items: list[dict] = []
+    for row in rows:
+        budget_dec = _to_dec(row["amount"])
+        is_overall = row["category_id"] is None
+        spent_dec = total_month_expenses if is_overall else by_category.get(row["category_id"], Decimal("0"))
+        remaining_dec = budget_dec - spent_dec
+
+        if budget_dec > 0:
+            pct_dec = (spent_dec / budget_dec) * Decimal("100")
+            pct = float(round(pct_dec, 1))
+        else:
+            pct = 0.0
+
+        # Exact threshold comparison avoids rounding 79.99% into 80%
+        if spent_dec > budget_dec:
+            status = "exceeded"
+        elif spent_dec * Decimal("100") >= budget_dec * Decimal("80"):
+            status = "warning"
+        else:
+            status = "ok"
+
+        items.append(
+            {
+                "id": int(row["id"]),
+                "name": row["name"],
+                "category_id": row["category_id"],
+                "category_name": row["category_name"],
+                "category_color": row["category_color"],
+                "is_overall": is_overall,
+                "period_month": row["period_month"],
+                "period_label": period_label,
+                "budget_amount": float(round(budget_dec, 2)),
+                "spent": float(round(spent_dec, 2)),
+                "remaining": float(round(remaining_dec, 2)),
+                "percentage": pct,
+                "bar_percentage": min(100.0, max(0.0, pct)),
+                "status": status,
+            }
+        )
+
+    return items
+
+
+def get_budget_summary(budgets: list[dict]) -> dict:
+    """Summarize budget health without double-counting overall vs category budgets."""
+    overall = next((b for b in budgets if b["is_overall"]), None)
+    category_budgets = [b for b in budgets if not b["is_overall"]]
+
+    cat_budgeted = sum((_to_dec(b["budget_amount"]) for b in category_budgets), Decimal("0"))
+    cat_spent = sum((_to_dec(b["spent"]) for b in category_budgets), Decimal("0"))
+
+    return {
+        "count": len(budgets),
+        "on_track_count": sum(1 for b in budgets if b["status"] == "ok"),
+        "warning_count": sum(1 for b in budgets if b["status"] == "warning"),
+        "exceeded_count": sum(1 for b in budgets if b["status"] == "exceeded"),
+        "overall_budget": overall,
+        "category_count": len(category_budgets),
+        "category_budgeted": float(round(cat_budgeted, 2)),
+        "category_spent": float(round(cat_spent, 2)),
+    }
+
+
+def _get_user_currency_symbol(db: sqlite3.Connection, user_id: int) -> str:
+    row = db.execute("SELECT currency FROM user_settings WHERE user_id = ?", (user_id,)).fetchone()
+    code = row["currency"] if row else DEFAULT_CURRENCY
+    return CURRENCY_SYMBOLS.get(code, "₹")
+
+
+def sync_budget_notifications(
+    db: sqlite3.Connection,
+    user_id: int,
+    period_month: str | None = None,
+    currency_symbol: str | None = None,
+) -> int:
+    """
+    Evaluate budgets against real expenses and emit deduplicated in-app alerts
+    at >= 80% usage and when exceeded (> 100%).
+
+    Returns the number of newly created notifications.
+    """
+    if period_month:
+        periods = [period_month]
+    else:
+        rows = db.execute(
+            "SELECT DISTINCT period_month FROM budgets WHERE user_id = ?",
+            (user_id,),
+        ).fetchall()
+        periods = [r["period_month"] for r in rows]
+
+    if not periods:
+        return 0
+
+    symbol = currency_symbol or _get_user_currency_symbol(db, user_id)
+    created = 0
+
+    for period in periods:
+        budgets = get_budgets_with_progress(db, user_id, period)
+        for b in budgets:
+            scope_label = "overall monthly" if b["is_overall"] else f"{b['category_name']} category"
+            if b["status"] == "exceeded":
+                over_by = float(round(_to_dec(b["spent"]) - _to_dec(b["budget_amount"]), 2))
+                dedup_key = f"budget:{b['id']}:{period}:exceeded"
+                inserted = create_notification(
+                    db,
+                    user_id=user_id,
+                    budget_id=b["id"],
+                    notif_type="budget_exceeded",
+                    severity="danger",
+                    period_month=period,
+                    dedup_key=dedup_key,
+                    title=f"Budget Exceeded: {b['name']}",
+                    message=(
+                        f"Your {scope_label} budget for {b['period_label']} has been exceeded. "
+                        f"Spent {symbol}{b['spent']:,.2f} of {symbol}{b['budget_amount']:,.2f} "
+                        f"({b['percentage']}%, over by {symbol}{over_by:,.2f})."
+                    ),
+                )
+                if inserted:
+                    created += 1
+            elif b["status"] == "warning":
+                dedup_key = f"budget:{b['id']}:{period}:warning_80"
+                inserted = create_notification(
+                    db,
+                    user_id=user_id,
+                    budget_id=b["id"],
+                    notif_type="budget_warning",
+                    severity="warning",
+                    period_month=period,
+                    dedup_key=dedup_key,
+                    title=f"Budget 80% Reached: {b['name']}",
+                    message=(
+                        f"Your {scope_label} budget for {b['period_label']} has reached "
+                        f"{b['percentage']}% usage ({symbol}{b['spent']:,.2f} of "
+                        f"{symbol}{b['budget_amount']:,.2f}). Remaining: {symbol}{b['remaining']:,.2f}."
+                    ),
+                )
+                if inserted:
+                    created += 1
+
+    if created:
+        db.commit()
+    return created

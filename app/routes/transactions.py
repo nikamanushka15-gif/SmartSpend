@@ -15,6 +15,7 @@ from app.security import (
     parse_positive_amount,
     validate_hex_color,
 )
+from app.services.budgets import sync_budget_notifications
 from app.services.finance import get_user_categories, query_transactions
 
 bp = Blueprint("transactions", __name__)
@@ -298,8 +299,16 @@ def add_transaction():
     )
     db.commit()
 
+    # Evaluate budget thresholds when a new expense is added
+    alert_count = 0
+    if data["type"] == "expense":
+        alert_count = sync_budget_notifications(db, user_id, data["tx_date"][:7])
+
     kind_label = "Income" if data["type"] == "income" else "Expense"
-    flash(f"{kind_label} \"{data['title']}\" added successfully.", "success")
+    msg = f"{kind_label} \"{data['title']}\" added successfully."
+    if alert_count:
+        msg += f" {alert_count} budget alert{'s' if alert_count != 1 else ''} added to Notifications."
+    flash(msg, "success")
     return redirect(_safe_next(fallback_endpoint))
 
 
@@ -311,7 +320,7 @@ def edit_transaction(tx_id: int):
 
     # Strict ownership check: user can only edit their own records
     existing = db.execute(
-        "SELECT id, type FROM transactions WHERE id = ? AND user_id = ?",
+        "SELECT id, type, tx_date FROM transactions WHERE id = ? AND user_id = ?",
         (tx_id, user_id),
     ).fetchone()
     if existing is None:
@@ -345,7 +354,19 @@ def edit_transaction(tx_id: int):
         ),
     )
     db.commit()
-    flash(f"Updated \"{data['title']}\" successfully.", "success")
+
+    alert_count = 0
+    if existing["type"] == "expense" or data["type"] == "expense":
+        periods = {data["tx_date"][:7]}
+        if existing["tx_date"]:
+            periods.add(existing["tx_date"][:7])
+        for period in periods:
+            alert_count += sync_budget_notifications(db, user_id, period)
+
+    msg = f"Updated \"{data['title']}\" successfully."
+    if alert_count:
+        msg += f" {alert_count} budget alert{'s' if alert_count != 1 else ''} added to Notifications."
+    flash(msg, "success")
     return redirect(_safe_next("transactions.index"))
 
 

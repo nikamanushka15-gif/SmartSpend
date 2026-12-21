@@ -258,3 +258,36 @@ def test_strict_user_data_isolation(client, app, auth_helpers):
         still_there = get_db().execute("SELECT title FROM transactions WHERE id = ?", (alice_tx_id,)).fetchone()
         assert still_there is not None
         assert still_there["title"] == "Alice Private Purchase"
+
+
+def test_expenses_page_renders_search_filter_sort_form(client, auth_helpers):
+    """Explicitly verify /expenses renders the full inline GET filter form connected to transactions.expenses."""
+    auth_helpers["register"]()
+    res = client.get("/expenses")
+    assert res.status_code == 200
+    html = res.data.decode("utf-8")
+
+    # Form element points to /expenses with method GET
+    assert 'method="GET" action="/expenses"' in html
+    assert 'class="filter-bar"' in html
+    assert 'role="search"' in html
+
+    # All required controls are present in the rendered form
+    for fragment in (
+        'id="expQ" name="q"',
+        'id="expCat" name="category_id"',
+        'id="expPay" name="payment_method"',
+        'id="expFrom" name="date_from"',
+        'id="expTo" name="date_to"',
+        'id="expSort" name="sort"',
+        "Newest first",
+        "Oldest first",
+        "Highest amount",
+        "Lowest amount",
+        "Title (A–Z)",
+        "Apply Filters",
+        'href="/expenses"',
+        "Reset",
+    ):
+        assert fragment in html, f"Expected {fragment!r} on /expenses"
+

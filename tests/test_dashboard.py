@@ -128,3 +128,91 @@ def test_transaction_search_filter_and_sort(client, auth_helpers):
 
     sort_res = client.get("/expenses?sort=amount_desc")
     assert sort_res.data.index(b"Python Textbook") < sort_res.data.index(b"Coffee Shop")
+
+    # Date range filter
+    date_res = client.get("/expenses?date_from=2026-12-05&date_to=2026-12-15")
+    assert b"Python Textbook" in date_res.data
+    assert b"Coffee Shop" not in date_res.data
+
+    # Empty filter result shows clear-filters state
+    empty_res = client.get("/expenses?q=NonExistentItem")
+    assert b"No matching expenses" in empty_res.data
+    assert b"Clear Filters" in empty_res.data
+
+
+def test_filter_and_sort_controls_rendered_on_all_three_pages(client, auth_helpers):
+    auth_helpers["register"]()
+    salary_id = auth_helpers["get_category_id"]("Salary", "income")
+    token = auth_helpers["get_csrf"]()
+
+    for path in ("/expenses", "/income", "/transactions"):
+        res = client.get(path)
+        assert res.status_code == 200
+        assert b"style.css?v=" in res.data, f"Missing CSS cache-buster on {path}"
+        assert b"filter-panel-card" in res.data, f"Missing filter panel card on {path}"
+        for expected in (
+            b'name="q"',
+            b'name="category_id"',
+            b'name="payment_method"',
+            b'name="date_from"',
+            b'name="date_to"',
+            b'name="sort"',
+            b'value="date_desc"',
+            b'value="date_asc"',
+            b'value="amount_desc"',
+            b'value="amount_asc"',
+            b'value="title_asc"',
+            b"Apply Filters",
+            b"Reset",
+        ):
+            assert expected in res.data, f"Missing {expected!r} on {path}"
+
+    # Verify /transactions also renders the Type filter
+    tx_res = client.get("/transactions")
+    assert b'name="type"' in tx_res.data
+
+    # Verify served stylesheet contains active filter panel styles
+    css_res = client.get("/static/css/style.css")
+    assert css_res.status_code == 200
+    assert b".filter-panel-card" in css_res.data
+    assert b".filter-bar" in css_res.data
+    assert b"color-scheme: dark" in css_res.data
+
+    # Verify /income payment_method filter and title_asc sort actually work
+    client.post(
+        "/transactions/add",
+        data={
+            "csrf_token": token,
+            "type": "income",
+            "title": "Zeta Bonus",
+            "amount": "2000",
+            "category_id": salary_id,
+            "tx_date": "2026-12-02",
+            "payment_method": "Bank Transfer",
+        },
+        follow_redirects=True,
+    )
+    client.post(
+        "/transactions/add",
+        data={
+            "csrf_token": token,
+            "type": "income",
+            "title": "Alpha Cashback",
+            "amount": "500",
+            "category_id": salary_id,
+            "tx_date": "2026-12-03",
+            "payment_method": "UPI",
+        },
+        follow_redirects=True,
+    )
+
+    inc_pay = client.get("/income?payment_method=UPI")
+    assert b"Alpha Cashback" in inc_pay.data
+    assert b"Zeta Bonus" not in inc_pay.data
+
+    inc_sort = client.get("/income?sort=title_asc")
+    assert inc_sort.data.index(b"Alpha Cashback") < inc_sort.data.index(b"Zeta Bonus")
+
+    inc_empty = client.get("/income?q=NoSuchIncome")
+    assert b"No matching income entries" in inc_empty.data
+    assert b"Clear Filters" in inc_empty.data

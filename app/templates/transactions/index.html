@@ -30,8 +30,22 @@
     </div>
 </section>
 
-<div class="card">
-    <form method="GET" action="{{ url_for('transactions.index') }}" class="filter-bar">
+<div class="card filter-panel-card" style="margin-bottom: 18px;">
+    {% set has_active_filters = filters.q or filters.type or filters.category_id or filters.payment_method or filters.date_from or filters.date_to or (filters.sort and filters.sort != 'date_desc') %}
+    <div class="filter-panel-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+            <i data-lucide="sliders-horizontal" style="width:16px; height:16px; color: var(--accent-light);"></i>
+            <h2 class="filter-panel-title">Search &amp; Filter Transactions</h2>
+            {% if has_active_filters %}
+                <span class="badge badge-phase">Filters active</span>
+            {% endif %}
+        </div>
+        {% if has_active_filters %}
+            <a href="{{ url_for('transactions.index') }}" class="btn btn-ghost btn-sm">Clear all filters</a>
+        {% endif %}
+    </div>
+
+    <form method="GET" action="{{ url_for('transactions.index') }}" class="filter-bar" role="search" aria-label="Filter transactions">
         <div class="form-group search-group">
             <label for="filterQ" class="form-label">Search</label>
             <input type="text" id="filterQ" name="q" class="form-control" value="{{ filters.q }}" placeholder="Title, category, or notes">
@@ -74,12 +88,12 @@
         </div>
 
         <div class="form-group">
-            <label for="filterFrom" class="form-label">From</label>
+            <label for="filterFrom" class="form-label">From Date</label>
             <input type="date" id="filterFrom" name="date_from" class="form-control" value="{{ filters.date_from }}">
         </div>
 
         <div class="form-group">
-            <label for="filterTo" class="form-label">To</label>
+            <label for="filterTo" class="form-label">To Date</label>
             <input type="date" id="filterTo" name="date_to" class="form-control" value="{{ filters.date_to }}">
         </div>
 
@@ -96,12 +110,14 @@
 
         <div class="filter-actions">
             <button type="submit" class="btn btn-primary btn-sm">
-                <i data-lucide="filter"></i> Apply
+                <i data-lucide="filter"></i> Apply Filters
             </button>
             <a href="{{ url_for('transactions.index') }}" class="btn btn-secondary btn-sm">Reset</a>
         </div>
     </form>
+</div>
 
+<div class="card">
     {% if transactions %}
         <div class="table-wrap">
             <table class="data-table">
@@ -139,7 +155,7 @@
                             </span>
                         </td>
                         <td class="text-secondary">{{ tx.payment_method }}</td>
-                        <td class="text-secondary tabular">{{ tx.tx_date }}</td>
+                        <td class="text-secondary tabular">{{ tx.tx_date | fmt_date }}</td>
                         <td style="text-align:right;" class="tabular">
                             {% if tx.type == 'income' %}
                                 <span class="text-positive" style="font-weight: 650;">+{{ tx.amount | money }}</span>

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="{{ current_theme }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=static_version) }}">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -41,7 +41,9 @@
                 >
                     <i data-lucide="{{ item.icon }}"></i>
                     <span>{{ item.label }}</span>
-                    {% if item.phase > 1 %}
+                    {% if item.id == 'notifications' and unread_notifications_count > 0 %}
+                        <span class="nav-unread-pill">{{ unread_notifications_count if unread_notifications_count < 100 else '99+' }}</span>
+                    {% elif item.phase > 1 %}
                         <span class="nav-phase-dot">P{{ item.phase }}</span>
                     {% endif %}
                 </a>
@@ -88,8 +90,11 @@
 
             <div class="topbar-right">
                 <span class="currency-pill" title="Active currency">{{ current_currency }} ({{ currency_symbol }})</span>
-                <a href="{{ url_for('pages.notifications') }}" class="btn btn-icon" title="Notifications" aria-label="Notifications">
+                <a href="{{ url_for('notifications.index') }}" class="btn btn-icon bell-btn" title="Notifications" aria-label="Notifications">
                     <i data-lucide="bell"></i>
+                    {% if unread_notifications_count > 0 %}
+                        <span class="bell-badge">{{ unread_notifications_count if unread_notifications_count < 100 else '99+' }}</span>
+                    {% endif %}
                 </a>
                 {% block topbar_actions %}{% endblock %}
             </div>
@@ -132,7 +137,7 @@
 {% block modals %}{% endblock %}
 
 <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
-<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/app.js', v=static_version) }}" defer></script>
 {% block extra_scripts %}{% endblock %}
 </body>
 </html>

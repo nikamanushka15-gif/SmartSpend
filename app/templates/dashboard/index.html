@@ -153,7 +153,7 @@
                                     {{ tx.category_name }}
                                 </span>
                             </td>
-                            <td class="text-secondary tabular">{{ tx.tx_date }}</td>
+                            <td class="text-secondary tabular">{{ tx.tx_date | fmt_date }}</td>
                             <td style="text-align:right;" class="tabular">
                                 {% if tx.type == 'income' %}
                                     <span class="text-positive" style="font-weight: 650;">+{{ tx.amount | money }}</span>
@@ -245,16 +245,41 @@
         <div class="card-header">
             <div>
                 <h2 class="card-title">Budget Progress</h2>
-                <p class="card-subtitle">Monthly &amp; category spending limits</p>
+                <p class="card-subtitle">{{ summary.month_label }} spending limits</p>
             </div>
-            <span class="badge badge-phase">Phase 2</span>
+            <a href="{{ url_for('budgets.index') }}" class="btn btn-secondary btn-sm">Manage</a>
         </div>
-        <div class="empty-state compact">
-            <div class="empty-icon"><i data-lucide="target"></i></div>
-            <p class="empty-title">Budgets coming in Phase 2</p>
-            <p class="empty-desc">Category budgets and 80% / exceeded warnings will connect directly to your logged expenses.</p>
-            <a href="{{ url_for('pages.budgets') }}" class="btn btn-secondary btn-sm">Preview Roadmap</a>
-        </div>
+        {% if dashboard_budgets %}
+            <div class="dash-budget-list">
+                {% for b in dashboard_budgets[:4] %}
+                    <div class="dash-budget-item">
+                        <div class="dash-budget-top">
+                            <span class="dash-budget-name">
+                                <span class="color-dot" style="background: {{ b.category_color }};"></span>
+                                {{ b.name }}
+                            </span>
+                            <span class="tabular {% if b.status == 'exceeded' %}text-negative{% elif b.status == 'warning' %}text-warning{% else %}text-secondary{% endif %}" style="font-weight: 600; font-size: 12px;">
+                                {{ b.percentage }}%
+                            </span>
+                        </div>
+                        <div class="progress-track progress-sm">
+                            <div class="progress-fill {{ b.status }}" style="width: {{ b.bar_percentage }}%;"></div>
+                        </div>
+                        <div class="dash-budget-sub tabular">
+                            <span>{{ b.spent | money }} spent</span>
+                            <span>of {{ b.budget_amount | money }}</span>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state compact">
+                <div class="empty-icon"><i data-lucide="target"></i></div>
+                <p class="empty-title">No budgets for {{ summary.month_label }}</p>
+                <p class="empty-desc">Create monthly or category budgets to track limits and receive 80% / exceeded alerts.</p>
+                <a href="{{ url_for('budgets.index') }}" class="btn btn-primary btn-sm">Create Budget</a>
+            </div>
+        {% endif %}
     </div>
 
     <div class="card">
