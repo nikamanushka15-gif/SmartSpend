@@ -1,11 +1,143 @@
-"""SQLite database helpers, safe schema initialization, and versioned migrations."""
+"""Database helpers supporting local SQLite and production PostgreSQL (DATABASE_URL)."""
 
+import re
 import sqlite3
 from pathlib import Path
 import click
 from flask import current_app, g
 
 from app.constants import DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_SOURCES
+
+# Tables where application reads cursor.lastrowid after INSERT
+_TABLES_WITH_ID = frozenset(
+    {
+        "users",
+        "expense_groups",
+        "split_expenses",
+        "recurring_occurrences",
+        "transactions",
+        "whatsapp_delivery_log",
+    }
+)
+
+
+def normalize_database_url(raw_url: str | None) -> str:
+    """Normalize Render/Heroku 'postgres://' URLs to psycopg-compatible 'postgresql://'."""
+    url = (raw_url or "").strip()
+    if url.startswith("postgres://"):
+        return "postgresql://" + url[len("postgres://"):]
+    return url
+
+
+def is_postgres_url(raw_url: str | None) -> bool:
+    """Return True when DATABASE_URL points to PostgreSQL."""
+    return normalize_database_url(raw_url).startswith("postgresql://")
+
+
+def translate_sqlite_to_postgres(sql: str) -> str:
+    """
+    Translate the small, controlled subset of SQLite syntax used across SmartSpend
+    into valid PostgreSQL SQL:
+    - datetime('now') -> UTC 'YYYY-MM-DD HH24:MI:SS' text (matches SQLite format)
+    - INSERT OR IGNORE INTO ... -> INSERT INTO ... ON CONFLICT DO NOTHING
+    - LIKE ? -> ILIKE ? (matches SQLite case-insensitive search)
+    - ? placeholders -> %s
+    - Append RETURNING id for INSERTs into known id-keyed tables when needed
+    """
+    query = sql.strip()
+    query = re.sub(
+        r"datetime\(\s*'now'\s*\)",
+        "to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')",
+        query,
+        flags=re.IGNORECASE,
+    )
+
+    is_insert_or_ignore = False
+    if re.match(r"^INSERT\s+OR\s+IGNORE\s+INTO\b", query, flags=re.IGNORECASE):
+        query = re.sub(
+            r"^INSERT\s+OR\s+IGNORE\s+INTO\b",
+            "INSERT INTO",
+            query,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+        is_insert_or_ignore = True
+
+    # Match SQLite case-insensitive LIKE behavior in PostgreSQL
+    query = re.sub(r"\bLIKE\s+\?", "ILIKE ?", query, flags=re.IGNORECASE)
+
+    if is_insert_or_ignore and "ON CONFLICT" not in query.upper():
+        query = query.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+
+    insert_match = re.match(r"^INSERT\s+INTO\s+([A-Za-z_][A-Za-z0-9_]*)\b", query, flags=re.IGNORECASE)
+    if (
+        insert_match
+        and insert_match.group(1).lower() in _TABLES_WITH_ID
+        and "RETURNING" not in query.upper()
+    ):
+        query = query.rstrip().rstrip(";") + " RETURNING id"
+
+    # Replace positional ? placeholders with psycopg %s placeholders
+    query = query.replace("?", "%s")
+    return query
+
+
+class PostgresCursor:
+    """Thin cursor wrapper exposing sqlite3-compatible rowcount and lastrowid."""
+
+    def __init__(self, cursor, returning_id: bool = False) -> None:
+        self._cursor = cursor
+        self._lastrowid = None
+        if returning_id:
+            row = self._cursor.fetchone()
+            if row is not None:
+                self._lastrowid = row["id"]
+
+    @property
+    def rowcount(self) -> int:
+        return self._cursor.rowcount
+
+    @property
+    def lastrowid(self):
+        return self._lastrowid
+
+    def fetchone(self):
+        return self._cursor.fetchone()
+
+    def fetchall(self):
+        return self._cursor.fetchall()
+
+
+class PostgresConnection:
+    """Thin psycopg3 wrapper providing the same execute/commit/close API as sqlite3.Connection."""
+
+    is_postgres = True
+
+    def __init__(self, conn) -> None:
+        self._conn = conn
+
+    def execute(self, sql: str, params=()) -> PostgresCursor:
+        pg_sql = translate_sqlite_to_postgres(sql)
+        returning_id = bool(re.search(r"\bRETURNING\s+id\s*$", pg_sql, flags=re.IGNORECASE))
+        cur = self._conn.cursor()
+        if params:
+            cur.execute(pg_sql, tuple(params))
+        else:
+            cur.execute(pg_sql)
+        return PostgresCursor(cur, returning_id=returning_id)
+
+    def executescript(self, sql_script: str) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute(sql_script)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
 
 # Ordered, idempotent SQL migrations applied safely on startup and via CLI.
 # Each entry is (version, name, sql_script).
@@ -353,30 +485,48 @@ MIGRATIONS: list[tuple[int, str, str]] = [
 ]
 
 
-def get_db() -> sqlite3.Connection:
-    """Return a per-request SQLite connection with foreign keys enabled."""
+def get_db():
+    """Return a per-request DB connection: PostgreSQL if DATABASE_URL is set, else local SQLite."""
     if "db" not in g:
-        db_path = Path(current_app.config["DATABASE_PATH"])
-        db_path.parent.mkdir(parents=True, exist_ok=True)
+        db_url = normalize_database_url(current_app.config.get("DATABASE_URL"))
+        if db_url.startswith("postgresql://"):
+            import psycopg
+            from psycopg.rows import dict_row
 
-        conn = sqlite3.connect(str(db_path))
-        conn.row_factory = sqlite3.Row
-        # SQLite disables foreign key enforcement unless set per connection.
-        conn.execute("PRAGMA foreign_keys = ON;")
-        conn.execute("PRAGMA journal_mode = WAL;")
-        g.db = conn
+            raw_conn = psycopg.connect(db_url, row_factory=dict_row)
+            g.db = PostgresConnection(raw_conn)
+        else:
+            db_path = Path(current_app.config["DATABASE_PATH"])
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+
+            conn = sqlite3.connect(str(db_path))
+            conn.row_factory = sqlite3.Row
+            # SQLite disables foreign key enforcement unless set per connection.
+            conn.execute("PRAGMA foreign_keys = ON;")
+            conn.execute("PRAGMA journal_mode = WAL;")
+            g.db = conn
 
     return g.db
 
 
 def close_db(error=None) -> None:
-    """Close the SQLite connection at the end of the request."""
+    """Close the DB connection at the end of the request."""
     db = g.pop("db", None)
     if db is not None:
         db.close()
 
 
-def _table_exists(db: sqlite3.Connection, table_name: str) -> bool:
+def _is_postgres(db) -> bool:
+    return bool(getattr(db, "is_postgres", False))
+
+
+def _table_exists(db, table_name: str) -> bool:
+    if _is_postgres(db):
+        row = db.execute(
+            "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ?",
+            (table_name,),
+        ).fetchone()
+        return row is not None
     row = db.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
         (table_name,),
@@ -384,15 +534,46 @@ def _table_exists(db: sqlite3.Connection, table_name: str) -> bool:
     return row is not None
 
 
-def _ensure_column(db: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+def _ensure_column(db, table: str, column: str, definition: str) -> None:
     """Safely add a column to an existing table if it is missing."""
+    if _is_postgres(db):
+        row = db.execute(
+            "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ? AND column_name = ?",
+            (table, column),
+        ).fetchone()
+        if row is None:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        return
     cols = {row["name"] for row in db.execute(f"PRAGMA table_info({table})").fetchall()}
     if column not in cols:
         db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
-def run_migrations(db: sqlite3.Connection) -> list[str]:
+def run_migrations(db) -> list[str]:
     """Apply any unapplied versioned migrations safely without losing existing data."""
+    if _is_postgres(db):
+        # PostgreSQL schema file includes all tables, indexes, and constraints through v6 idempotently
+        pg_schema = Path(__file__).resolve().parent / "schema_postgres.sql"
+        db.executescript(pg_schema.read_text(encoding="utf-8"))
+        versions = [
+            (1, "initial_phase1_schema"),
+            (2, "phase2a_budgets_and_notifications"),
+            (3, "phase2b_savings_goals"),
+            (4, "phase3a_recurring_and_splits"),
+            (5, "phase4c_whatsapp_and_password_reset"),
+            (6, "phase4d_whatsapp_chat_webhook"),
+        ]
+        newly_applied: list[str] = []
+        for ver, name in versions:
+            cur = db.execute(
+                "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (?, ?)",
+                (ver, name),
+            )
+            if cur.rowcount > 0:
+                newly_applied.append(f"{ver}:{name}")
+        db.commit()
+        return newly_applied
+
     db.execute(
         """
         CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -405,7 +586,7 @@ def run_migrations(db: sqlite3.Connection) -> list[str]:
 
     applied_rows = db.execute("SELECT version FROM schema_migrations").fetchall()
     applied = {int(r["version"]) for r in applied_rows}
-    newly_applied: list[str] = []
+    newly_applied = []
 
     # Record baseline Phase 1 schema as version 1 if core tables exist
     if 1 not in applied and _table_exists(db, "users") and _table_exists(db, "transactions"):
@@ -434,7 +615,7 @@ def run_migrations(db: sqlite3.Connection) -> list[str]:
     return newly_applied
 
 
-def seed_default_categories(db: sqlite3.Connection) -> None:
+def seed_default_categories(db) -> None:
     """Insert default expense categories and income sources idempotently."""
     for name, color in DEFAULT_EXPENSE_CATEGORIES:
         db.execute(
@@ -460,11 +641,12 @@ def seed_default_categories(db: sqlite3.Connection) -> None:
 def init_db() -> None:
     """Create tables if missing, run safe migrations, and seed default categories."""
     db = get_db()
-    # If this is an existing Phase 1 database, migrate it safely BEFORE running full schema.sql
-    is_fresh = not _table_exists(db, "users")
-    if is_fresh:
-        schema_path = Path(__file__).resolve().parent / "schema.sql"
-        db.executescript(schema_path.read_text(encoding="utf-8"))
+    if not _is_postgres(db):
+        # If this is an existing Phase 1 SQLite database, migrate it safely BEFORE running full schema.sql
+        is_fresh = not _table_exists(db, "users")
+        if is_fresh:
+            schema_path = Path(__file__).resolve().parent / "schema.sql"
+            db.executescript(schema_path.read_text(encoding="utf-8"))
 
     run_migrations(db)
     seed_default_categories(db)

@@ -13,5 +13,9 @@ openpyxl>=3.1.0,<4.0.0
 # Phase 4A — Gemini AI Financial Assistant
 google-genai>=1.0.0
 
-# Planned for future phases (install when those phases begin):
-# requests>=2.31.0      # External APIs (Maps, Shopping, WhatsApp)
+# External APIs (OpenStreetMap Overpass, SerpApi, Meta WhatsApp Cloud API, Brevo Email)
+requests>=2.31.0,<3.0.0
+
+# Production Deployment (Render: Gunicorn + PostgreSQL driver)
+gunicorn>=22.0.0,<24.0.0
+psycopg[binary]>=3.2.0,<4.0.0

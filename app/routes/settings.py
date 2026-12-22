@@ -6,7 +6,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from app.constants import ALLOWED_THEMES, CURRENCY_SYMBOLS, DATE_FORMATS, DATE_FORMAT_STRFTIME, THEMES
 from app.db import get_db
 from app.security import login_required, validate_email, validate_password
-from app.services.email_service import is_smtp_configured
+from app.services.email_service import get_email_provider, is_email_configured
 from app.services.whatsapp import (
     confirm_phone_verification,
     disconnect_whatsapp,
@@ -28,7 +28,8 @@ def index():
     db = get_db()
     user_id = g.user["id"]
     wa_connected = is_whatsapp_configured(current_app.config)
-    smtp_connected = is_smtp_configured(current_app.config)
+    smtp_connected = is_email_configured(current_app.config)
+    email_provider = get_email_provider(current_app.config)
 
     return render_template(
         "settings/index.html",
@@ -45,6 +46,7 @@ def index():
         wa_prefs=get_whatsapp_preferences(db, user_id),
         wa_deliveries=get_recent_deliveries(db, user_id, limit=10),
         smtp_connected=smtp_connected,
+        email_provider=email_provider,
     )
 
 

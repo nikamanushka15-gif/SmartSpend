@@ -9,7 +9,7 @@ from app.security import is_safe_redirect_url, validate_email, validate_password
 from app.services.email_service import (
     consume_reset_token_and_update_password,
     create_password_reset_token,
-    is_smtp_configured,
+    is_email_configured,
     send_password_reset_email,
     verify_reset_token,
 )
@@ -122,18 +122,18 @@ def logout():
 
 @bp.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password():
-    """Send a one-time expiring password reset link when SMTP is configured."""
-    smtp_connected = is_smtp_configured(current_app.config)
+    """Send a one-time expiring password reset link via Brevo HTTPS API or SMTP."""
+    email_connected = is_email_configured(current_app.config)
     submitted = False
 
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         if not validate_email(email):
             flash("Please enter a valid email address.", "error")
-        elif not smtp_connected:
+        elif not email_connected:
             flash(
-                "Password reset email delivery is not connected yet (SMTP settings are missing in .env). "
-                "No reset email was sent.",
+                "Password reset email delivery is not connected yet (set BREVO_API_KEY + BREVO_SENDER_EMAIL "
+                "or SMTP settings in environment variables). No reset email was sent.",
                 "warning",
             )
         else:
@@ -164,7 +164,7 @@ def forgot_password():
                 "info",
             )
 
-    return render_template("auth/forgot_password.html", submitted=submitted, smtp_connected=smtp_connected)
+    return render_template("auth/forgot_password.html", submitted=submitted, smtp_connected=email_connected)
 
 
 @bp.route("/reset-password/<token>", methods=["GET", "POST"])

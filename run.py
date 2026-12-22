@@ -6,6 +6,8 @@ from app import create_app
 app = create_app()
 
 if __name__ == "__main__":
-    debug_mode = os.getenv("FLASK_DEBUG", "1") == "1"
+    is_prod = os.getenv("FLASK_ENV", "development").strip().lower() == "production"
+    debug_mode = False if is_prod else (os.getenv("FLASK_DEBUG", "1") == "1")
     port = int(os.getenv("PORT", "5000"))
-    app.run(host="127.0.0.1", port=port, debug=debug_mode)
+    host = "0.0.0.0" if is_prod else "127.0.0.1"
+    app.run(host=host, port=port, debug=debug_mode)

@@ -174,8 +174,14 @@
             <div class="alert {% if smtp_connected %}alert-success{% else %}alert-info{% endif %}" style="margin-top: 6px;">
                 <i data-lucide="mail"></i>
                 <span>
-                    Password reset emails (SMTP):
-                    {% if smtp_connected %}<strong>Connected</strong>{% else %}<strong>Not connected</strong> (configure <code>SMTP_HOST</code> &amp; <code>SMTP_FROM_EMAIL</code> in <code>.env</code>){% endif %}
+                    Password reset emails:
+                    {% if email_provider == 'brevo' %}
+                        <strong>Connected (Brevo HTTPS API)</strong>
+                    {% elif email_provider == 'smtp' %}
+                        <strong>Connected (SMTP)</strong>
+                    {% else %}
+                        <strong>Not connected</strong> (set <code>BREVO_API_KEY</code> + <code>BREVO_SENDER_EMAIL</code> or <code>SMTP_*</code>)
+                    {% endif %}
                 </span>
             </div>
 

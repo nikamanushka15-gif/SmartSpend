@@ -30,11 +30,13 @@ SmartSpent/
 │   │   ├── calendar.py          # Month/week/day calendar & recurring projections
 │   │   ├── reports.py           # ReportLab Unicode PDF & formula-safe OpenPyXL Excel
 │   │   ├── assistant.py         # Gemini AI backend, anonymous context, fallback & rate limit
-│   │   ├── shopping.py          # OSM Overpass + SerpApi India, TTL cache & rate limits
+│   │   ├── shopping.py          # OSM Overpass (retry/mirrors) + SerpApi India, TTL cache & limits
+│   │   ├── whatsapp.py          # Meta WhatsApp Cloud API OTP, templates, webhook & STOP opt-out
+│   │   ├── email_service.py     # SMTP password reset email & SHA-256 one-time expiring tokens
 │   │   └── notifications.py     # In-app notification center queries & read/clear ops
 │   ├── routes/
 │   │   ├── __init__.py
-│   │   ├── auth.py              # Register, login, logout, forgot-password status
+│   │   ├── auth.py              # Register, login, logout, SMTP forgot/reset password
 │   │   ├── dashboard.py         # Dashboard page, budgets/goals widgets & /api/dashboard/charts
 │   │   ├── transactions.py      # Transactions, Income, Expenses & custom categories CRUD
 │   │   ├── budgets.py           # Monthly overall & category-wise budgets CRUD + API
@@ -46,8 +48,9 @@ SmartSpent/
 │   │   ├── reports.py           # Report preview, PDF & Excel downloads
 │   │   ├── assistant.py         # AI Assistant chat page & /api/assistant/ask endpoint
 │   │   ├── shopping.py          # Smart Shopping page & /api/shopping/* endpoints
-│   │   ├── notifications.py     # Notification center (filter, mark read, clear)
-│   │   ├── settings.py          # Profile, password change, currency, date format, theme
+│   │   ├── notifications.py     # Notification center (IST timestamps, live WhatsApp status)
+│   │   ├── settings.py          # Profile, password, currency, date format, theme & WhatsApp
+│   │   ├── webhooks.py          # Meta WhatsApp GET handshake & HMAC-verified POST receiver
 │   │   └── pages.py             # Placeholder blueprint (all 15 sidebar items live!)
 │   ├── static/
 │   │   ├── css/style.css        # Fintech SaaS design system (Dark Navy, Midnight, Light themes)
@@ -91,7 +94,9 @@ SmartSpent/
 │   ├── test_phase3a.py
 │   ├── test_phase3b.py
 │   ├── test_phase4a.py
-│   └── test_phase4b.py
+│   ├── test_phase4b.py
+│   ├── test_phase4c.py
+│   └── test_phase4d.py
 ├── instance/                    # Gitignored runtime SQLite DB (created automatically)
 ├── .env.example                 # Safe template of environment variables
 ├── .gitignore
@@ -130,6 +135,7 @@ SmartSpent/
    ```powershell
    flask --app run init-db
    flask --app run migrate-db
+   flask --app run send-daily-summaries   # Dispatch opted-in WhatsApp daily summaries
    ```
 
 5. **Run automated tests**:
@@ -159,7 +165,7 @@ SmartSpent/
 - Full Expense Management (Add, Edit, Delete, Search, Category/Payment/Date filter, Sort)
 - Custom Expense Category creation & safe deletion (preserves snapshot labels on historical transactions)
 - Unified Transactions page with live filtered summary strip and dedicated Search & Filter panels (with Payment Method filter & Title A–Z sort across all three pages)
-- Automated pytest suite (`46` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
+- Automated pytest suite (`67` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, migrations, mocked APIs, webhooks, IST display, and cross-user isolation
 
 ### ✅ Completed — Phase 2A (Budgets, Notifications & Settings)
 - Safe versioned SQLite migration system (`schema_migrations` table + `flask migrate-db` CLI) preserving existing Phase 1 data
@@ -285,8 +291,24 @@ SmartSpent/
 4. Under **Webhook fields**, subscribe to **`messages`**.
 5. Link, verify, and opt in to your phone number in SmartSpend **Settings**, then send a WhatsApp question such as `How much did I spend this month?` or `STOP` to opt out.
 
+### Deploying on Render (Free Plan)
+SmartSpend supports PostgreSQL via `DATABASE_URL` in production while keeping SQLite locally when `DATABASE_URL` is unset. Password reset emails automatically use **Brevo's HTTPS API** when `BREVO_API_KEY` is set (since Render's free tier blocks outbound SMTP).
+
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `gunicorn "run:app" --bind 0.0.0.0:$PORT --workers 1`
+- **Database tables:** Created and seeded automatically and idempotently on startup (`init_db()` using `app/schema_postgres.sql`).
+- **Required Env Vars:** `FLASK_ENV=production`, `FLASK_DEBUG=0`, `SECRET_KEY`, `DATABASE_URL`, `SESSION_COOKIE_SECURE=1`
+- **Optional Env Vars:** `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `APP_BASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `SERPAPI_API_KEY`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_OTP_TEMPLATE_LANG`
+
+### Known Limitations
+- **WhatsApp templates are pending Meta approval:** Live delivery of verification OTPs (`smartspend_verification_otp`), daily summaries (`smartspend_daily_summary`), budget alerts (`smartspend_budget_alert`), and recurring reminders (`smartspend_recurring_reminder`) requires those templates to be approved in Meta WhatsApp Manager along with valid `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` values in `.env`.
+- **Optional external credentials:** Gemini AI (`GEMINI_API_KEY`), SerpApi Google Shopping India (`SERPAPI_API_KEY`), Meta WhatsApp Cloud API (`WHATSAPP_*`), and SMTP password reset (`SMTP_*`) require your own credentials. When unconfigured, SmartSpend clearly shows **`Not connected`** (or transparent rule-based calculations for the AI assistant) and never simulates delivery or invents prices/ratings.
+- **OpenStreetMap Overpass & SerpApi limits:** Public Overpass mirrors can be busy or temporarily unavailable (handled with retry-once, backup mirrors, caching, and a **Search on Google Maps** link when no shops are found). OpenStreetMap does not provide live product prices or ratings. SerpApi's free plan is limited to 250 searches/month. Online product prices show **`SerpApi Listing`** rather than merchant-side verification.
+- **Local/single-process architecture:** SQLite (`instance/smartspend.db`) and in-memory TTL caches/rate limiters are suited for local and single-process deployments. For production hosting, run behind HTTPS with a production WSGI server (e.g., Gunicorn/Waitress), set `SESSION_COOKIE_SECURE=1` and a strong `SECRET_KEY`, and move caches/rate limiters to shared storage if scaling horizontally.
+- **Development server:** `python run.py` uses Flask's built-in development server and is not intended for production use.
+
 ### ⏳ Optional External Credentials Needed (For Live Delivery)
-- Populate `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, and `WHATSAPP_APP_SECRET` (and approve templates in Meta WhatsApp Manager) for live WhatsApp alerts & chat assistant
+- Populate `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, and `WHATSAPP_APP_SECRET` (and wait for Meta template approval) for live WhatsApp alerts & chat assistant
 - Populate `SMTP_*` variables for live password reset emails
 - Populate `GEMINI_API_KEY` (Phase 4A) and `SERPAPI_API_KEY` (Phase 4B) if not yet added
 

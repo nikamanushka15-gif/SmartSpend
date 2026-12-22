@@ -104,7 +104,18 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     if config_overrides:
         app.config.update(config_overrides)
 
-    # Initialize SQLite database & CLI commands
+    if env_name == "production":
+        import logging
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        # Honor Render's reverse-proxy X-Forwarded-Proto / Host headers for HTTPS URLs & secure cookies
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+        if not os.getenv("SECRET_KEY") and not app.config.get("TESTING"):
+            logging.getLogger(__name__).warning(
+                "SECRET_KEY environment variable is not set in production; sessions will reset on restart."
+            )
+
+    # Initialize database (PostgreSQL via DATABASE_URL, or local SQLite) & CLI commands
     init_db_app(app)
 
     @app.cli.command("send-daily-summaries")

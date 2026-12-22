@@ -23,6 +23,10 @@ class Config:
     # For local dev without a .env file, generate a strong random key per process.
     SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_hex(32)
 
+    # Optional PostgreSQL URL (e.g. Render DATABASE_URL). When unset, local SQLite is used.
+    DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+
+    # Optional override; defaults to instance/smartspend.db for local SQLite
     DATABASE_PATH = os.getenv(
         "DATABASE_PATH",
         str(BASE_DIR / "instance" / "smartspend.db"),
@@ -93,7 +97,13 @@ class Config:
     WHATSAPP_CHAT_MAX_MESSAGE_LEN = int(os.getenv("WHATSAPP_CHAT_MAX_MESSAGE_LEN", "500"))
     WHATSAPP_CHAT_MAX_REPLY_LEN = int(os.getenv("WHATSAPP_CHAT_MAX_REPLY_LEN", "1000"))
 
-    # Phase 4C — SMTP Password Reset Email (backend-only; one-time expiring tokens)
+    # Brevo HTTPS Email API (recommended on Render free plan, which blocks SMTP)
+    BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
+    BREVO_SENDER_EMAIL = os.getenv("BREVO_SENDER_EMAIL", "").strip()
+    BREVO_SENDER_NAME = os.getenv("BREVO_SENDER_NAME", "SmartSpend").strip() or "SmartSpend"
+    BREVO_TIMEOUT_SECONDS = int(os.getenv("BREVO_TIMEOUT_SECONDS", "10"))
+
+    # Phase 4C — SMTP Password Reset Email (local/non-Render fallback; one-time expiring tokens)
     SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
     SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
     SMTP_USERNAME = os.getenv("SMTP_USERNAME", "").strip()
