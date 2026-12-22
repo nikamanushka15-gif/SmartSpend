@@ -401,3 +401,45 @@ def test_overpass_all_mirrors_fail_logs_without_coords_and_allows_retry(client, 
     # Verify UI JS renders a Retry button
     js = client.get("/static/js/shopping.js").data.decode("utf-8")
     assert '"Retry"' in js
+
+
+def test_grocery_and_vegetable_overpass_tags_and_empty_google_maps_link(client, app, auth_helpers):
+    _reset_state()
+    for term in ("grocery", "groceries", "vegetables", "vegetable"):
+        ql = _build_overpass_query(term, 19.0760, 72.8777, 2000, timeout_s=8, limit=20)
+        for tag in (
+            '["shop"="greengrocer"]',
+            '["shop"="supermarket"]',
+            '["shop"="convenience"]',
+            '["shop"="general"]',
+            '["amenity"="marketplace"]',
+        ):
+            assert f"node(around:2000,19.07600,72.87770){tag};" in ql
+            assert f"way(around:2000,19.07600,72.87770){tag};" in ql
+
+    # Empty result returns a Google Maps fallback URL for same keyword + location (zero invented shops)
+    auth_helpers["register"]()
+    token = auth_helpers["get_csrf"]("/shopping")
+    empty_resp = MagicMock()
+    empty_resp.status_code = 200
+    empty_resp.json.return_value = {"elements": []}
+
+    with patch("app.services.shopping.requests.post", return_value=empty_resp):
+        res = client.post(
+            "/api/shopping/nearby",
+            json={"query": "fresh vegetables", "lat": 19.0760, "lon": 72.8777, "radius_m": 2000},
+            headers={"X-CSRF-Token": token},
+        )
+        assert res.status_code == 200
+        data = res.get_json()
+        assert data["count"] == 0
+        assert data["stores"] == []
+        assert data["google_maps_search_url"] == (
+            "https://www.google.com/maps/search/fresh%20vegetables/@19.07600,72.87770,15z"
+        )
+
+    # Confirm misleading "Verified" badge was removed from shopping.js
+    js = client.get("/static/js/shopping.js").data.decode("utf-8")
+    assert '"Search on Google Maps"' in js
+    assert '"Verified"' not in js
+    assert '"SerpApi Verified"' not in js

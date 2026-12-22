@@ -15,12 +15,26 @@ logger = logging.getLogger(__name__)
 
 SERPAPI_ENDPOINT = "https://serpapi.com/search.json"
 
+GROCERY_TAGS: list[tuple[str, str]] = [
+    ("shop", "greengrocer"),
+    ("shop", "supermarket"),
+    ("shop", "convenience"),
+    ("shop", "general"),
+    ("amenity", "marketplace"),
+]
+
 # Map common student/user shopping queries to relevant OpenStreetMap tags
 CATEGORY_TAG_MAP: dict[str, list[tuple[str, str]]] = {
     "coffee": [("amenity", "cafe"), ("shop", "coffee")],
     "tea": [("amenity", "cafe"), ("shop", "tea")],
-    "groceries": [("shop", "supermarket"), ("shop", "convenience"), ("shop", "greengrocer"), ("shop", "general")],
-    "grocery": [("shop", "supermarket"), ("shop", "convenience"), ("shop", "greengrocer")],
+    "groceries": GROCERY_TAGS,
+    "grocery": GROCERY_TAGS,
+    "vegetables": GROCERY_TAGS,
+    "vegetable": GROCERY_TAGS,
+    "veggies": GROCERY_TAGS,
+    "produce": GROCERY_TAGS,
+    "sabzi": GROCERY_TAGS,
+    "fruits": GROCERY_TAGS,
     "notebooks": [("shop", "stationery"), ("shop", "books")],
     "stationery": [("shop", "stationery"), ("shop", "books"), ("shop", "copyshop")],
     "books": [("shop", "books"), ("shop", "stationery")],
@@ -152,14 +166,19 @@ def _build_overpass_query(query: str, lat: float, lon: float, radius_m: int, tim
     lines = [f"[out:json][timeout:{ql_timeout}];", "("]
     if tag_pairs:
         for tag_k, tag_v in tag_pairs:
-            lines.append(f'  nwr(around:{radius_m},{lat:.5f},{lon:.5f})["{tag_k}"="{tag_v}"];')
+            # Explicit node + way selectors work consistently across all Overpass mirrors
+            lines.append(f'  node(around:{radius_m},{lat:.5f},{lon:.5f})["{tag_k}"="{tag_v}"];')
+            lines.append(f'  way(around:{radius_m},{lat:.5f},{lon:.5f})["{tag_k}"="{tag_v}"];')
     else:
         safe_name = _escape_overpass_regex(query)
         if safe_name:
-            lines.append(f'  nwr(around:{radius_m},{lat:.5f},{lon:.5f})["shop"]["name"~"{safe_name}",i];')
-            lines.append(f'  nwr(around:{radius_m},{lat:.5f},{lon:.5f})["amenity"="cafe"]["name"~"{safe_name}",i];')
+            lines.append(f'  node(around:{radius_m},{lat:.5f},{lon:.5f})["shop"]["name"~"{safe_name}",i];')
+            lines.append(f'  way(around:{radius_m},{lat:.5f},{lon:.5f})["shop"]["name"~"{safe_name}",i];')
+            lines.append(f'  node(around:{radius_m},{lat:.5f},{lon:.5f})["amenity"="cafe"]["name"~"{safe_name}",i];')
+            lines.append(f'  way(around:{radius_m},{lat:.5f},{lon:.5f})["amenity"="cafe"]["name"~"{safe_name}",i];')
         else:
-            lines.append(f'  nwr(around:{radius_m},{lat:.5f},{lon:.5f})["shop"];')
+            lines.append(f'  node(around:{radius_m},{lat:.5f},{lon:.5f})["shop"];')
+            lines.append(f'  way(around:{radius_m},{lat:.5f},{lon:.5f})["shop"];')
     lines.extend([");", f"out center {ql_limit};"])
     return "\n".join(lines)
 
@@ -349,6 +368,10 @@ def search_nearby_stores(
     else:
         stores.sort(key=lambda s: s["distance_km"])
 
+    google_maps_search_url = (
+        f"https://www.google.com/maps/search/{quote(query.strip(), safe='')}/@{lat:.5f},{lon:.5f},15z"
+    )
+
     return {
         "ok": True,
         "provider": "OpenStreetMap Overpass API",
@@ -359,6 +382,7 @@ def search_nearby_stores(
         "sort": "name" if sort_by == "name" else "nearest",
         "count": len(stores),
         "nearest_store": min(stores, key=lambda s: s["distance_km"]) if stores else None,
+        "google_maps_search_url": google_maps_search_url,
         "stores": stores,
     }
 
@@ -379,9 +403,9 @@ def _parse_numeric_rating(item: dict) -> float | None:
 
 def compute_online_recommendations(products: list[dict]) -> dict:
     """
-    Compute transparent recommendations strictly from comparable verified online data.
+    Compute transparent recommendations strictly from comparable listed online data.
     Best overall value uses normalized 60% price + 40% rating ONLY across products
-    that have BOTH a verified numeric price and a numeric rating.
+    that have BOTH a listed numeric price and a numeric rating.
     """
     priced = [p for p in products if p["extracted_price"] is not None]
     rated = [p for p in products if p["rating"] is not None]
@@ -409,11 +433,11 @@ def compute_online_recommendations(products: list[dict]) -> dict:
         best_value = {**best, "value_score": _score(best)}
         value_method = (
             "Normalized score (60% lower price + 40% higher rating) across "
-            f"{len(both)} online options with both verified price and rating."
+            f"{len(both)} online listings with both listed price and rating."
         )
     elif len(both) == 1:
         best_value = {**both[0], "value_score": None}
-        value_method = "Only 1 online result had both a verified price and rating."
+        value_method = "Only 1 online listing had both a listed price and rating."
 
     return {
         "cheapest": cheapest,

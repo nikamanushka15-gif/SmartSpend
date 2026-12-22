@@ -95,12 +95,12 @@
         const recs = lastOnline && lastOnline.recommendations ? lastOnline.recommendations : {};
         if (recs.cheapest) {
             cards.push({
-                label: "Lowest Verified Online Price",
+                label: "Lowest Listed Online Price",
                 title: recs.cheapest.title,
                 value: recs.cheapest.price_display,
                 sub: recs.cheapest.seller,
-                badge: "SerpApi Verified",
-                badgeClass: "badge-income",
+                badge: "SerpApi Listing",
+                badgeClass: "badge-phase",
             });
         }
         if (recs.highest_rated) {
@@ -177,7 +177,27 @@
         lastNearby = data;
 
         if (!data.stores || !data.stores.length) {
-            setStatus(nearbyStatus, "No matching shops found in this radius on OpenStreetMap. Try a larger radius or a broader keyword.", "info");
+            setStatus(nearbyStatus, "No matching shops found in this radius on OpenStreetMap. Try a larger radius or search Google Maps.", "info");
+            const emptyBox = document.createElement("div");
+            emptyBox.className = "empty-state";
+            const emptyTitle = document.createElement("p");
+            emptyTitle.className = "empty-title";
+            emptyTitle.textContent = "No matching shops found on OpenStreetMap";
+            const emptyDesc = document.createElement("p");
+            emptyDesc.className = "empty-desc";
+            emptyDesc.textContent = "SmartSpend never invents shops. You can check the same keyword and location directly on Google Maps.";
+            emptyBox.appendChild(emptyTitle);
+            emptyBox.appendChild(emptyDesc);
+            const fallbackUrl = data.google_maps_search_url ||
+                `https://www.google.com/maps/search/${encodeURIComponent(queryEl.value.trim())}/@${userLat.toFixed(5)},${userLon.toFixed(5)},15z`;
+            const gmLink = document.createElement("a");
+            gmLink.href = fallbackUrl;
+            gmLink.target = "_blank";
+            gmLink.rel = "noopener noreferrer";
+            gmLink.className = "btn btn-primary btn-sm";
+            gmLink.textContent = "Search on Google Maps";
+            emptyBox.appendChild(gmLink);
+            nearbyResults.appendChild(emptyBox);
             renderRecommendations();
             return;
         }
@@ -290,11 +310,13 @@
             const price = document.createElement("strong");
             price.className = p.price_verified ? "tabular text-positive" : "text-muted";
             price.textContent = p.price_display;
-            const prov = document.createElement("span");
-            prov.className = p.price_verified ? "badge badge-income" : "badge";
-            prov.textContent = p.price_verified ? "Verified" : "Unavailable";
             priceRow.appendChild(price);
-            priceRow.appendChild(prov);
+            if (!p.price_verified) {
+                const prov = document.createElement("span");
+                prov.className = "badge";
+                prov.textContent = "Unavailable";
+                priceRow.appendChild(prov);
+            }
             body.appendChild(priceRow);
 
             body.appendChild(createMetaLine("Seller", p.seller));
