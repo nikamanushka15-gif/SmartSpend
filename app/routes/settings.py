@@ -1,11 +1,23 @@
-"""Settings routes: profile, password change, currency, date format, and theme."""
+"""Settings routes: profile, password change, preferences, and WhatsApp Cloud API linking."""
 
-from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.constants import ALLOWED_THEMES, CURRENCY_SYMBOLS, DATE_FORMATS, DATE_FORMAT_STRFTIME, THEMES
 from app.db import get_db
 from app.security import login_required, validate_email, validate_password
+from app.services.email_service import is_smtp_configured
+from app.services.whatsapp import (
+    confirm_phone_verification,
+    disconnect_whatsapp,
+    get_recent_deliveries,
+    get_whatsapp_preferences,
+    is_webhook_configured,
+    is_whatsapp_configured,
+    send_daily_summary_for_user,
+    start_phone_verification,
+    update_whatsapp_preferences,
+)
 
 bp = Blueprint("settings", __name__)
 
@@ -13,15 +25,26 @@ bp = Blueprint("settings", __name__)
 @bp.route("/settings")
 @login_required
 def index():
+    db = get_db()
+    user_id = g.user["id"]
+    wa_connected = is_whatsapp_configured(current_app.config)
+    smtp_connected = is_smtp_configured(current_app.config)
+
     return render_template(
         "settings/index.html",
         active_nav="settings",
         page_title="Settings",
-        page_subtitle="Manage your profile, security, currency, date format, and appearance",
+        page_subtitle="Manage your profile, security, currency, date format, theme, and WhatsApp alerts",
         currencies=CURRENCY_SYMBOLS,
         date_formats=DATE_FORMATS,
         themes=THEMES,
         user_settings=g.user_settings,
+        wa_connected=wa_connected,
+        wa_webhook_connected=is_webhook_configured(current_app.config),
+        wa_api_version=current_app.config.get("WHATSAPP_API_VERSION", "v27.0"),
+        wa_prefs=get_whatsapp_preferences(db, user_id),
+        wa_deliveries=get_recent_deliveries(db, user_id, limit=10),
+        smtp_connected=smtp_connected,
     )
 
 
@@ -148,3 +171,71 @@ def update_preferences():
     db.commit()
     flash("Preferences saved successfully.", "success")
     return redirect(url_for("settings.index"))
+
+
+@bp.route("/settings/whatsapp/verify-request", methods=["POST"])
+@login_required
+def whatsapp_verify_request():
+    raw_phone = request.form.get("phone_number", "").strip()
+    result = start_phone_verification(get_db(), g.user["id"], raw_phone, current_app.config)
+    if result["ok"]:
+        flash(
+            f"Verification code sent via WhatsApp to {result['phone_masked']} "
+            f"(expires in {result['expires_minutes']} minutes).",
+            "success",
+        )
+    else:
+        flash(result["error"], "warning" if result.get("status") == "not_connected" else "error")
+    return redirect(url_for("settings.index") + "#whatsapp-section")
+
+
+@bp.route("/settings/whatsapp/verify-confirm", methods=["POST"])
+@login_required
+def whatsapp_verify_confirm():
+    code = request.form.get("otp_code", "").strip()
+    result = confirm_phone_verification(get_db(), g.user["id"], code, current_app.config)
+    if result["ok"]:
+        flash("WhatsApp number verified! Review opt-in and alert preferences below.", "success")
+    else:
+        flash(result["error"], "error")
+    return redirect(url_for("settings.index") + "#whatsapp-section")
+
+
+@bp.route("/settings/whatsapp/preferences", methods=["POST"])
+@login_required
+def whatsapp_save_preferences():
+    result = update_whatsapp_preferences(
+        get_db(),
+        user_id=g.user["id"],
+        opted_in=request.form.get("opted_in") == "on",
+        daily_summary=request.form.get("daily_summary") == "on",
+        budget_80=request.form.get("budget_80") == "on",
+        budget_exceeded=request.form.get("budget_exceeded") == "on",
+        recurring_reminder=request.form.get("recurring_reminder") == "on",
+    )
+    if result["ok"]:
+        flash("WhatsApp notification preferences saved.", "success")
+    else:
+        flash(result["error"], "error")
+    return redirect(url_for("settings.index") + "#whatsapp-section")
+
+
+@bp.route("/settings/whatsapp/daily-summary", methods=["POST"])
+@login_required
+def whatsapp_send_daily_summary():
+    result = send_daily_summary_for_user(get_db(), g.user["id"], config=current_app.config)
+    if result["ok"]:
+        flash("Today's WhatsApp daily summary was sent successfully.", "success")
+    else:
+        status = result.get("status")
+        tone = "warning" if status in ("not_connected", "skipped", "duplicate") else "error"
+        flash(result.get("error") or "Could not send daily summary.", tone)
+    return redirect(url_for("settings.index") + "#whatsapp-section")
+
+
+@bp.route("/settings/whatsapp/disconnect", methods=["POST"])
+@login_required
+def whatsapp_disconnect():
+    disconnect_whatsapp(get_db(), g.user["id"])
+    flash("WhatsApp number disconnected and all alerts disabled.", "info")
+    return redirect(url_for("settings.index") + "#whatsapp-section")

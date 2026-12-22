@@ -1,8 +1,15 @@
 """SmartSpend Flask application factory."""
 
 import os
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from flask import Flask, g, jsonify, render_template, request, session
+
+try:
+    from zoneinfo import ZoneInfo
+
+    IST_TZ = ZoneInfo("Asia/Kolkata")
+except Exception:
+    IST_TZ = timezone(timedelta(hours=5, minutes=30), name="IST")
 
 from app.config import CONFIG_BY_NAME
 from app.constants import (
@@ -32,6 +39,7 @@ def _compute_static_version(app: Flask) -> str:
         "js/recurring.js",
         "js/splits.js",
         "js/assistant.js",
+        "js/shopping.js",
     ):
         full = os.path.join(static_dir, rel)
         try:
@@ -52,6 +60,24 @@ def format_date_value(raw_date: str, format_code: str = "YYYY-MM-DD") -> str:
     except ValueError:
         return value
     return parsed.strftime(strftime_fmt)
+
+
+def format_utc_to_ist(raw_dt: str, format_code: str = "YYYY-MM-DD") -> str:
+    """Convert a UTC timestamp from SQLite into IST (Asia/Kolkata) for display."""
+    if not raw_dt:
+        return ""
+    text = str(raw_dt).strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return str(raw_dt)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    ist_dt = parsed.astimezone(IST_TZ)
+    strftime_fmt = DATE_FORMAT_STRFTIME.get(format_code, "%Y-%m-%d")
+    return f"{ist_dt.strftime(strftime_fmt)} · {ist_dt.strftime('%I:%M %p')} IST"
 
 
 def format_currency(amount: float, currency_code: str = DEFAULT_CURRENCY) -> str:
@@ -80,6 +106,14 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
 
     # Initialize SQLite database & CLI commands
     init_db_app(app)
+
+    @app.cli.command("send-daily-summaries")
+    def send_daily_summaries_command():
+        """CLI command: flask send-daily-summaries (dispatch opted-in WhatsApp summaries)."""
+        from app.services.whatsapp import send_daily_summaries_for_all_opted_in
+
+        result = send_daily_summaries_for_all_opted_in(get_db(), app.config)
+        print(f"WhatsApp daily summary dispatch: {result}")
 
     # Load logged-in user before each request
     @app.before_request
@@ -162,6 +196,9 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     app.jinja_env.filters["fmt_date"] = lambda raw: format_date_value(
         raw, g.user_settings.get("date_format", "YYYY-MM-DD") if getattr(g, "user_settings", None) else "YYYY-MM-DD"
     )
+    app.jinja_env.filters["fmt_datetime_ist"] = lambda raw: format_utc_to_ist(
+        raw, g.user_settings.get("date_format", "YYYY-MM-DD") if getattr(g, "user_settings", None) else "YYYY-MM-DD"
+    )
 
     # Register blueprints
     from app.routes.auth import bp as auth_bp
@@ -175,8 +212,10 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     from app.routes.calendar import bp as calendar_bp
     from app.routes.reports import bp as reports_bp
     from app.routes.assistant import bp as assistant_bp
+    from app.routes.shopping import bp as shopping_bp
     from app.routes.notifications import bp as notifications_bp
     from app.routes.settings import bp as settings_bp
+    from app.routes.webhooks import bp as webhooks_bp
     from app.routes.pages import bp as pages_bp
 
     app.register_blueprint(auth_bp)
@@ -190,8 +229,10 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
     app.register_blueprint(calendar_bp)
     app.register_blueprint(reports_bp)
     app.register_blueprint(assistant_bp)
+    app.register_blueprint(shopping_bp)
     app.register_blueprint(notifications_bp)
     app.register_blueprint(settings_bp)
+    app.register_blueprint(webhooks_bp)
     app.register_blueprint(pages_bp)
 
     # Error handlers (never expose internal stack traces or sensitive details)

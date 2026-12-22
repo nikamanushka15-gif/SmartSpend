@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Smart Shopping{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+
+{% block topbar_actions %}
+{% if serpapi_connected %}
+    <span class="badge badge-income" title="SerpApi Google Shopping India connected">SerpApi Connected</span>
+{% else %}
+    <span class="badge badge-warning" title="Add SERPAPI_API_KEY to .env to enable online comparison">Online: Not connected</span>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<!-- Search Bar -->
+<div class="card filter-panel-card" style="margin-bottom: 18px;">
+    <div class="filter-panel-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+            <i data-lucide="shopping-bag" style="width:16px; height:16px; color: var(--accent-light);"></i>
+            <h2 class="filter-panel-title">Compare Nearby Shops &amp; Online Prices</h2>
+        </div>
+        <span class="field-hint">Rate limit: {{ rate_limit }}/min · Cached {{ nearby_cache_min }}m (OSM) / {{ online_cache_min }}m (SerpApi)</span>
+    </div>
+
+    <div class="shopping-search-row">
+        <input
+            type="text"
+            id="shoppingQuery"
+            class="form-control"
+            maxlength="80"
+            placeholder="Search coffee, groceries, notebooks, shoes, electronics..."
+            aria-label="Product or store search"
+        >
+        <button type="button" class="btn btn-secondary" id="locateBtn">
+            <i data-lucide="crosshair"></i>
+            <span>Use My Location</span>
+        </button>
+        <button type="button" class="btn btn-primary" id="searchOnlineBtn">
+            <i data-lucide="globe"></i>
+            <span>Compare Online</span>
+        </button>
+    </div>
+
+    <div class="shopping-chips">
+        {% for q in suggested_queries %}
+            <button type="button" class="pill-tab" data-quick-shop="{{ q }}">{{ q }}</button>
+        {% endfor %}
+    </div>
+
+    <!-- Optional manual location coordinates (only used when user explicitly searches nearby) -->
+    <details class="goal-history" style="margin-top: 12px;">
+        <summary>Location controls (permission-based or manual coordinates)</summary>
+        <div class="shopping-loc-grid" style="margin-top: 10px;">
+            <div class="form-group">
+                <label for="shopLat" class="form-label">Latitude</label>
+                <input type="number" id="shopLat" class="form-control tabular" step="any" min="-90" max="90" placeholder="e.g., 19.0760">
+            </div>
+            <div class="form-group">
+                <label for="shopLon" class="form-label">Longitude</label>
+                <input type="number" id="shopLon" class="form-control tabular" step="any" min="-180" max="180" placeholder="e.g., 72.8777">
+            </div>
+            <div class="form-group">
+                <label for="shopRadius" class="form-label">Radius</label>
+                <select id="shopRadius" class="form-control">
+                    <option value="1000">1 km</option>
+                    <option value="2000" selected>2 km</option>
+                    <option value="3000">3 km</option>
+                    <option value="5000">5 km</option>
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="searchNearbyBtn">
+                    <i data-lucide="map-pin"></i> Find Nearby Shops
+                </button>
+            </div>
+        </div>
+    </details>
+</div>
+
+<!-- Smart Recommendations Panel -->
+<section class="card" id="smartRecCard" style="margin-bottom: 18px; display:none;" aria-label="Smart shopping recommendations">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Smart Recommendations</h2>
+            <p class="card-subtitle" id="smartRecMethod">Computed strictly from comparable available data.</p>
+        </div>
+    </div>
+    <div class="comparison-grid" id="smartRecGrid"></div>
+</section>
+
+<!-- Main Two-Column Comparison -->
+<section class="shopping-columns">
+    <!-- A. Nearby Physical Stores (OpenStreetMap) -->
+    <div class="card">
+        <div class="card-header" style="flex-wrap: wrap;">
+            <div>
+                <h2 class="card-title">Nearby Physical Stores</h2>
+                <p class="card-subtitle">OpenStreetMap (Leaflet + Overpass API) · No live prices or ratings</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span class="badge" id="nearbyCacheBadge" style="display:none;">Cached</span>
+                <select id="nearbySort" class="form-control" style="width: 140px; padding: 5px 8px; font-size: 12px;" aria-label="Sort nearby stores">
+                    <option value="nearest">Nearest first</option>
+                    <option value="name">Name (A–Z)</option>
+                </select>
+            </div>
+        </div>
+
+        <div id="osmMap" class="osm-map" aria-label="OpenStreetMap nearby stores map"></div>
+        <p class="osm-attribution">
+            Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">&copy; OpenStreetMap contributors</a>
+            under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">ODbL</a>.
+            Overpass results are cached to respect community usage limits.
+        </p>
+
+        <div id="nearbyStatus" class="shopping-status"></div>
+        <div id="nearbyResults" class="shopping-results">
+            <div class="empty-state compact">
+                <div class="empty-icon"><i data-lucide="map-pin"></i></div>
+                <p class="empty-title">Allow location or enter coordinates</p>
+                <p class="empty-desc">SmartSpend only requests your location when you click "Use My Location".</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- B. Online Comparison (SerpApi Google Shopping India) -->
+    <div class="card">
+        <div class="card-header" style="flex-wrap: wrap;">
+            <div>
+                <h2 class="card-title">Online Product Comparison</h2>
+                <p class="card-subtitle">SerpApi · Google Shopping India (free plan: 250 searches/month)</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span class="badge" id="onlineCacheBadge" style="display:none;">Cached</span>
+                <select id="onlineSort" class="form-control" style="width: 148px; padding: 5px 8px; font-size: 12px;" aria-label="Sort online products">
+                    <option value="price_asc">Lowest price</option>
+                    <option value="rating_desc">Highest rating</option>
+                    <option value="source_asc">Seller (A–Z)</option>
+                </select>
+            </div>
+        </div>
+
+        {% if not serpapi_connected %}
+            <div class="alert alert-warning" style="margin-bottom: 14px;">
+                <i data-lucide="plug-zap"></i>
+                <span>
+                    <strong>Status: Not connected.</strong>
+                    Add <code>SERPAPI_API_KEY</code> to your <code>.env</code> file and restart SmartSpend to enable real Google Shopping India comparisons. No sample prices are shown.
+                </span>
+            </div>
+        {% endif %}
+
+        <div id="onlineStatus" class="shopping-status"></div>
+        <div id="onlineResults" class="shopping-results">
+            <div class="empty-state compact">
+                <div class="empty-icon"><i data-lucide="shopping-cart"></i></div>
+                <p class="empty-title">
+                    {% if serpapi_connected %}
+                        Ready to compare online prices
+                    {% else %}
+                        Not connected
+                    {% endif %}
+                </p>
+                <p class="empty-desc">
+                    {% if serpapi_connected %}
+                        Enter a product name and click "Compare Online". Results are cached for {{ online_cache_min }} minutes to protect your monthly free-tier quota.
+                    {% else %}
+                        Online product comparison requires a SerpApi key configured on the backend.
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+    window.SMARTSPEND_SERPAPI_CONNECTED = {{ serpapi_connected | tojson }};
+</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+<script src="{{ url_for('static', filename='js/shopping.js', v=static_version) }}" defer></script>
+{% endblock %}

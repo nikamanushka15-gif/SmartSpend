@@ -4,9 +4,12 @@ import calendar
 from datetime import date, datetime, timedelta
 import sqlite3
 
+from flask import current_app, has_app_context
+
 from app.constants import CURRENCY_SYMBOLS, DEFAULT_CURRENCY
 from app.services.budgets import sync_budget_notifications
 from app.services.notifications import create_notification
+from app.services.whatsapp import send_user_whatsapp_alert
 
 FREQUENCIES = [
     ("daily", "Daily"),
@@ -152,13 +155,14 @@ def process_due_recurring(
         if 0 <= days_until <= rem_window:
             when_text = "today" if days_until == 0 else ("tomorrow" if days_until == 1 else f"in {days_until} days")
             severity = "warning" if days_until <= 1 else "info"
+            dedup_key = f"recurring_reminder:{rec_id}:{next_due}"
             inserted = create_notification(
                 db,
                 user_id=user_id,
                 notif_type="system",
                 severity=severity,
                 period_month=next_due[:7],
-                dedup_key=f"recurring_reminder:{rec_id}:{next_due}",
+                dedup_key=dedup_key,
                 title=f"Upcoming Recurring Expense: {sched['title']}",
                 message=(
                     f"{sched['title']} ({symbol}{sched['amount']:,.2f}, {sched['frequency']}) "
@@ -167,6 +171,28 @@ def process_due_recurring(
             )
             if inserted:
                 reminders += 1
+                if has_app_context():
+                    try:
+                        template_name = str(
+                            current_app.config.get("WHATSAPP_TEMPLATE_RECURRING_REMINDER")
+                            or "smartspend_recurring_reminder"
+                        ).strip()
+                        send_user_whatsapp_alert(
+                            db,
+                            user_id=user_id,
+                            alert_type="recurring_reminder",
+                            template_name=template_name,
+                            body_params=[
+                                sched["title"],
+                                f"{symbol}{sched['amount']:,.2f}",
+                                next_due,
+                                when_text,
+                            ],
+                            dedup_key=f"wa:{dedup_key}",
+                            config=current_app.config,
+                        )
+                    except Exception:
+                        pass
 
     if generated or reminders or skipped_cap:
         db.commit()

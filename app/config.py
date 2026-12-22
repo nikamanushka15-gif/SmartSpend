@@ -47,6 +47,64 @@ class Config:
     ASSISTANT_MAX_QUESTION_LEN = 500
     ASSISTANT_RATE_LIMIT_PER_MIN = int(os.getenv("ASSISTANT_RATE_LIMIT_PER_MIN", "10"))
 
+    # Phase 4B — Smart Shopping (OpenStreetMap Overpass + SerpApi Google Shopping India)
+    SERPAPI_API_KEY = os.getenv("SERPAPI_API_KEY", "").strip()
+    OVERPASS_API_URLS = os.getenv(
+        "OVERPASS_API_URLS",
+        os.getenv(
+            "OVERPASS_API_URL",
+            "https://overpass-api.de/api/interpreter,"
+            "https://maps.mail.ru/osm/tools/overpass/api/interpreter,"
+            "https://overpass.private.coffee/api/interpreter",
+        ),
+    ).strip()
+    OVERPASS_USER_AGENT = os.getenv(
+        "OVERPASS_USER_AGENT",
+        "SmartSpend/1.0 (+https://github.com/smartspend; personal-finance-app)",
+    ).strip()
+    OVERPASS_TIMEOUT_SECONDS = int(os.getenv("OVERPASS_TIMEOUT_SECONDS", "8"))
+    SHOPPING_CACHE_TTL_SECONDS = int(os.getenv("SHOPPING_CACHE_TTL_SECONDS", "1800"))
+    OVERPASS_CACHE_TTL_SECONDS = int(os.getenv("OVERPASS_CACHE_TTL_SECONDS", "900"))
+    SHOPPING_RATE_LIMIT_PER_MIN = int(os.getenv("SHOPPING_RATE_LIMIT_PER_MIN", "6"))
+
+    # Phase 4C — Meta WhatsApp Cloud API (backend-only; never exposed to frontend)
+    WHATSAPP_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "").strip()
+    WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+    WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v27.0").strip() or "v27.0"
+    WHATSAPP_TIMEOUT_SECONDS = int(os.getenv("WHATSAPP_TIMEOUT_SECONDS", "10"))
+    WHATSAPP_TEMPLATE_LANG = os.getenv("WHATSAPP_TEMPLATE_LANG", "en_US").strip() or "en_US"
+    WHATSAPP_OTP_TEMPLATE_LANG = (
+        os.getenv("WHATSAPP_OTP_TEMPLATE_LANG", "").strip()
+        or WHATSAPP_TEMPLATE_LANG
+    )
+    WHATSAPP_TEMPLATE_OTP = os.getenv("WHATSAPP_TEMPLATE_OTP", "smartspend_verification_otp").strip()
+    WHATSAPP_TEMPLATE_DAILY_SUMMARY = os.getenv("WHATSAPP_TEMPLATE_DAILY_SUMMARY", "smartspend_daily_summary").strip()
+    WHATSAPP_TEMPLATE_BUDGET_ALERT = os.getenv("WHATSAPP_TEMPLATE_BUDGET_ALERT", "smartspend_budget_alert").strip()
+    WHATSAPP_TEMPLATE_RECURRING_REMINDER = os.getenv(
+        "WHATSAPP_TEMPLATE_RECURRING_REMINDER", "smartspend_recurring_reminder"
+    ).strip()
+    WHATSAPP_OTP_EXPIRY_MINUTES = int(os.getenv("WHATSAPP_OTP_EXPIRY_MINUTES", "10"))
+    WHATSAPP_OTP_MAX_ATTEMPTS = int(os.getenv("WHATSAPP_OTP_MAX_ATTEMPTS", "5"))
+
+    # Phase 4D — Meta WhatsApp Cloud API Webhook & Chat Assistant
+    WHATSAPP_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "").strip()
+    WHATSAPP_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "").strip()
+    WHATSAPP_CHAT_RATE_LIMIT_PER_MIN = int(os.getenv("WHATSAPP_CHAT_RATE_LIMIT_PER_MIN", "10"))
+    WHATSAPP_CHAT_MAX_MESSAGE_LEN = int(os.getenv("WHATSAPP_CHAT_MAX_MESSAGE_LEN", "500"))
+    WHATSAPP_CHAT_MAX_REPLY_LEN = int(os.getenv("WHATSAPP_CHAT_MAX_REPLY_LEN", "1000"))
+
+    # Phase 4C — SMTP Password Reset Email (backend-only; one-time expiring tokens)
+    SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+    SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USERNAME = os.getenv("SMTP_USERNAME", "").strip()
+    SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+    SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", "").strip()
+    SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "1").strip().lower() in ("1", "true", "yes")
+    SMTP_USE_SSL = os.getenv("SMTP_USE_SSL", "0").strip().lower() in ("1", "true", "yes")
+    SMTP_TIMEOUT_SECONDS = int(os.getenv("SMTP_TIMEOUT_SECONDS", "10"))
+    PASSWORD_RESET_TOKEN_EXPIRY_MINUTES = int(os.getenv("PASSWORD_RESET_TOKEN_EXPIRY_MINUTES", "30"))
+    APP_BASE_URL = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
+
 
 class DevelopmentConfig(Config):
     """Development configuration."""

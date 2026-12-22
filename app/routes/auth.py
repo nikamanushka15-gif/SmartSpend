@@ -1,11 +1,18 @@
-"""Authentication routes: register, login, logout, and forgot-password status."""
+"""Authentication routes: register, login, logout, and SMTP password reset."""
 
-from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.constants import DEFAULT_CURRENCY
 from app.db import get_db
 from app.security import is_safe_redirect_url, validate_email, validate_password
+from app.services.email_service import (
+    consume_reset_token_and_update_password,
+    create_password_reset_token,
+    is_smtp_configured,
+    send_password_reset_email,
+    verify_reset_token,
+)
 
 bp = Blueprint("auth", __name__)
 
@@ -115,17 +122,80 @@ def logout():
 
 @bp.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password():
-    """Honest forgot-password workflow until SMTP email delivery is configured."""
+    """Send a one-time expiring password reset link when SMTP is configured."""
+    smtp_connected = is_smtp_configured(current_app.config)
     submitted = False
+
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         if not validate_email(email):
             flash("Please enter a valid email address.", "error")
+        elif not smtp_connected:
+            flash(
+                "Password reset email delivery is not connected yet (SMTP settings are missing in .env). "
+                "No reset email was sent.",
+                "warning",
+            )
         else:
             submitted = True
+            db = get_db()
+            user = db.execute(
+                "SELECT id, full_name, email FROM users WHERE lower(email) = ?",
+                (email,),
+            ).fetchone()
+            if user is not None:
+                expiry_min = int(current_app.config.get("PASSWORD_RESET_TOKEN_EXPIRY_MINUTES", 30))
+                raw_token = create_password_reset_token(db, int(user["id"]), expiry_minutes=expiry_min)
+                base_url = (current_app.config.get("APP_BASE_URL") or "").strip().rstrip("/")
+                if base_url:
+                    reset_url = f"{base_url}{url_for('auth.reset_password', token=raw_token)}"
+                else:
+                    reset_url = url_for("auth.reset_password", token=raw_token, _external=True)
+                send_password_reset_email(
+                    to_email=user["email"],
+                    full_name=user["full_name"],
+                    reset_url=reset_url,
+                    expiry_minutes=expiry_min,
+                    config=current_app.config,
+                )
+            # Always show the same generic message to prevent email enumeration
             flash(
-                "Password reset email delivery is not configured yet in this local setup. "
-                "SMTP integration will be enabled in a future phase.",
+                "If an account with that email exists, a one-time password reset link has been sent.",
                 "info",
             )
-    return render_template("auth/forgot_password.html", submitted=submitted)
+
+    return render_template("auth/forgot_password.html", submitted=submitted, smtp_connected=smtp_connected)
+
+
+@bp.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token: str):
+    """Consume a one-time expiring password reset token and set a new password."""
+    db = get_db()
+    token_row, _ = verify_reset_token(db, token)
+    if token_row is None:
+        return render_template("auth/reset_password.html", valid=False, token=token), 400
+
+    if request.method == "POST":
+        new_password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+        errors = []
+
+        pw_err = validate_password(new_password)
+        if pw_err:
+            errors.append(pw_err)
+        if new_password != confirm_password:
+            errors.append("Passwords do not match.")
+
+        if not errors:
+            updated = consume_reset_token_and_update_password(db, token, new_password)
+            if not updated:
+                flash("This reset link has expired or has already been used.", "error")
+                return render_template("auth/reset_password.html", valid=False, token=token), 400
+            session.clear()
+            flash("Your password has been reset successfully. Please log in.", "success")
+            return redirect(url_for("auth.login"))
+
+        for err in errors:
+            flash(err, "error")
+
+    return render_template("auth/reset_password.html", valid=True, token=token)

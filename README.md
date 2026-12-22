@@ -30,6 +30,7 @@ SmartSpent/
 │   │   ├── calendar.py          # Month/week/day calendar & recurring projections
 │   │   ├── reports.py           # ReportLab Unicode PDF & formula-safe OpenPyXL Excel
 │   │   ├── assistant.py         # Gemini AI backend, anonymous context, fallback & rate limit
+│   │   ├── shopping.py          # OSM Overpass + SerpApi India, TTL cache & rate limits
 │   │   └── notifications.py     # In-app notification center queries & read/clear ops
 │   ├── routes/
 │   │   ├── __init__.py
@@ -44,9 +45,10 @@ SmartSpent/
 │   │   ├── calendar.py          # Month/week/day financial calendar views
 │   │   ├── reports.py           # Report preview, PDF & Excel downloads
 │   │   ├── assistant.py         # AI Assistant chat page & /api/assistant/ask endpoint
+│   │   ├── shopping.py          # Smart Shopping page & /api/shopping/* endpoints
 │   │   ├── notifications.py     # Notification center (filter, mark read, clear)
 │   │   ├── settings.py          # Profile, password change, currency, date format, theme
-│   │   └── pages.py             # Honest roadmap pages for remaining external modules
+│   │   └── pages.py             # Placeholder blueprint (all 15 sidebar items live!)
 │   ├── static/
 │   │   ├── css/style.css        # Fintech SaaS design system (Dark Navy, Midnight, Light themes)
 │   │   └── js/
@@ -58,6 +60,7 @@ SmartSpent/
 │   │       ├── recurring.js     # Recurring schedule modal UX
 │   │       ├── splits.js        # Equal/custom split preview & quick-settle modal UX
 │   │       ├── assistant.js     # XSS-safe AI Assistant chat client
+│   │       ├── shopping.js      # Leaflet map + XSS-safe Overpass & SerpApi client
 │   │       └── dashboard.js     # Chart.js visualizations from /api/dashboard/charts
 │   └── templates/
 │       ├── analytics/
@@ -74,6 +77,7 @@ SmartSpent/
 │       ├── reports/
 │       ├── savings/
 │       ├── settings/
+│       ├── shopping/
 │       ├── splits/
 │       ├── transactions/
 │       └── errors/
@@ -86,7 +90,8 @@ SmartSpent/
 │   ├── test_phase2b.py
 │   ├── test_phase3a.py
 │   ├── test_phase3b.py
-│   └── test_phase4a.py
+│   ├── test_phase4a.py
+│   └── test_phase4b.py
 ├── instance/                    # Gitignored runtime SQLite DB (created automatically)
 ├── .env.example                 # Safe template of environment variables
 ├── .gitignore
@@ -154,7 +159,7 @@ SmartSpent/
 - Full Expense Management (Add, Edit, Delete, Search, Category/Payment/Date filter, Sort)
 - Custom Expense Category creation & safe deletion (preserves snapshot labels on historical transactions)
 - Unified Transactions page with live filtered summary strip and dedicated Search & Filter panels (with Payment Method filter & Title A–Z sort across all three pages)
-- Automated pytest suite (`41` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
+- Automated pytest suite (`46` tests) covering auth, CSRF, validation, CRUD, categories, filtering, sidebar markup, dashboard math, and cross-user isolation
 
 ### ✅ Completed — Phase 2A (Budgets, Notifications & Settings)
 - Safe versioned SQLite migration system (`schema_migrations` table + `flask migrate-db` CLI) preserving existing Phase 1 data
@@ -225,8 +230,65 @@ SmartSpent/
 - **Security & limits:** CSRF-protected `POST /api/assistant/ask`, `2–500` character input validation, per-user sliding-window rate limiter (`ASSISTANT_RATE_LIMIT_PER_MIN`, default `10/min`, HTTP `429` + `Retry-After`), 15s upstream timeout, and XSS-safe `textContent` chat rendering
 - Automated Phase 4A tests with mocked Gemini client verifying prompt PII/isolation safety, fallback on missing key & API failure, rate limiting, input bounds, CSRF, and key non-exposure
 
-### ⏳ Not Yet Implemented (Planned Phases)
-- **Phase 4B (External Integrations — require API keys):** Smart Shopping Assistant (Google Maps Platform & merchant/product APIs), WhatsApp Notifications (Twilio or WhatsApp Business Platform), and SMTP password reset emails
+### ✅ Completed — Phase 4B (Smart Shopping)
+- **Nearby Physical Stores (OpenStreetMap — Leaflet + Overpass API):**
+  - Explicit permission-based browser geolocation (`Use My Location`) plus manual latitude/longitude fallback and radius picker (`1–5 km`)
+  - Backend-only Overpass API calls with custom SmartSpend `User-Agent`, configurable mirror list (`OVERPASS_API_URLS` with retry-once and automatic backup mirror fallback across `overpass-api.de`, `maps.mail.ru`, and `overpass.private.coffee`), timeout (`OVERPASS_TIMEOUT_SECONDS`, default `8s`), `2 km` default radius, `20`-result cap, safe regex-escaped query builder, HTTP 200 non-JSON/HTML error detection, coordinate-free backend error logging, inline **Retry** button on failures, `15`-minute TTL cache (rounded coords), and per-user rate limit
+  - Interactive **Leaflet** map with visible **`© OpenStreetMap contributors` (ODbL)** attribution, store cards showing name, address, exact Haversine distance, opening hours (when available), **`Rating unavailable`**, **`Price unavailable`**, and OSM Directions link
+- **Online Comparison (SerpApi Google Shopping India):**
+  - Backend-only `SERPAPI_API_KEY` (`engine=google_shopping`, `gl=in`, `hl=en`) — never exposed to frontend
+  - Shows honest **`Not connected`** status when `SERPAPI_API_KEY` is missing (zero fake prices)
+  - Displays product name, image, price (**`Price unavailable`** if missing), seller, rating (**`Rating unavailable`** if missing), delivery info, and safe `http/https`-validated product link
+  - Sorting: Lowest price, Highest rating, Seller (A–Z) — unavailable items always sorted last
+  - `30`-minute TTL cache (`SHOPPING_CACHE_TTL_SECONDS`) and per-user rate limit (`SHOPPING_RATE_LIMIT_PER_MIN`, default `6/min`) to protect the 250/month free-tier quota
+- **Smart Recommendations:** Nearest physical store, lowest verified online price, highest-rated online option, and transparent best-value score (`60%` price + `40%` rating across online items with both fields)
+- All **15 sidebar sections** are now live, backend-connected pages!
+
+### ✅ Completed — Phase 4C (Meta WhatsApp Cloud API & SMTP Password Reset)
+- Safe versioned migration `5` (`phase4c_whatsapp_and_password_reset`) adding `whatsapp_preferences`, `whatsapp_delivery_log`, and `password_reset_tokens` with foreign keys, `UNIQUE` dedup/token indexes, and full preservation of existing data
+- **Meta WhatsApp Cloud API (NOT Twilio):**
+  - Uses official Graph API endpoint `POST https://graph.facebook.com/{WHATSAPP_API_VERSION}/{WHATSAPP_PHONE_NUMBER_ID}/messages` (default `v27.0`), reading `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` from `.env` (never exposed to frontend)
+  - Shows honest **`Not connected`** status in Settings when credentials are missing — never fakes OTP verification or message delivery
+  - **Settings page (`/settings#whatsapp-section`):** link phone number (E.164 normalization), 6-digit hashed OTP verification (expiry + attempt cap), explicit opt-in checkbox (blocked until verified), per-notification toggles (`daily_summary`, `budget_80`, `budget_exceeded`, `recurring_reminder`), manual **Send Today's Summary Now** button, **Disconnect WhatsApp**, and recent delivery status log with masked phone numbers
+  - **Notifications page (`/notifications`):** replaces legacy placeholder text with live user-scoped Meta Cloud API status (`Not connected` / `Not linked` / `Active` / `Opted out`), webhook status, IST (`Asia/Kolkata`) timestamps (while keeping UTC in SQLite), and a direct link to `/settings#whatsapp-section`
+  - **Approved template alerts:** wired automatically into `sync_budget_notifications` (`80%` warning & exceeded), `process_due_recurring` (upcoming reminder), and `flask send-daily-summaries` CLI command (daily summary)
+  - Atomic deduplication via `UNIQUE(user_id, dedup_key)` in `whatsapp_delivery_log`; never sends without verified number + explicit opt-in + enabled toggle; records `sent`/`failed` delivery status and handles API/network failures gracefully
+- **SMTP Password Reset Email (`/forgot-password` & `/reset-password/<token>`):**
+  - Uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, `SMTP_USE_TLS`, `SMTP_USE_SSL`, and `PASSWORD_RESET_TOKEN_EXPIRY_MINUTES` from `.env`
+  - Shows honest **`Not connected`** status when SMTP settings are missing
+  - High-entropy `secrets.token_urlsafe(32)` tokens stored solely as SHA-256 hashes, single-use (consumed atomically), expiring, and invalidated whenever a newer link is requested
+  - Generic non-enumerating response on `/forgot-password`
+- Automated Phase 4C tests with mocked Meta Cloud API and mocked SMTP covering missing credentials, OTP hashing/expiry/wrong attempts, opt-in gate, dedup, failure handling, cross-user isolation, one-time token reuse/expiry, and v4 → v5 migration safety
+
+### ✅ Completed — Phase 4D (WhatsApp Cloud API Webhook & Chat Assistant)
+- Safe versioned migration `6` (`phase4d_whatsapp_chat_webhook`) adding `whatsapp_processed_messages` (unique `message_id` dedup) and safely rebuilding `whatsapp_delivery_log` to allow `'chat_reply'` and nullable `user_id` for unlinked prompts
+- **Webhook endpoint (`/webhooks/whatsapp`):**
+  - `GET`: Meta verification handshake (`hub.mode=subscribe`, constant-time `hub.verify_token` check against `WHATSAPP_VERIFY_TOKEN`, returns raw `hub.challenge`)
+  - `POST`: verifies `X-Hub-Signature-256` HMAC-SHA256 against the raw request body using `WHATSAPP_APP_SECRET` (exempt from browser CSRF; invalid or missing signatures rejected with HTTP `403`)
+  - Deduplicates repeated Meta `wamid.*` deliveries, rate-limits per sender phone number (`WHATSAPP_CHAT_RATE_LIMIT_PER_MIN`), and caps message length (`WHATSAPP_CHAT_MAX_MESSAGE_LEN`)
+- **Privacy & Assistant Reuse:**
+  - Matches sender strictly to a user who is **linked, verified, AND opted in** — unlinked numbers receive a short prompt to link in Settings with zero financial data leaked
+  - Reuses `ask_assistant` (Python-computed figures, Gemini when configured, rule-based fallback otherwise), strips markdown into short plain-text replies, and supports **`STOP`** to immediately turn off WhatsApp alerts and chat access
+  - Sends plain-text replies via Meta Cloud API (`type: "text"`), logs delivery status, handles failures gracefully, and shows honest **`Not connected`** when credentials are missing
+- Automated Phase 4D tests covering handshake, signature rejection, unlinked privacy, linked queries, duplicate message suppression, `STOP` opt-out, rate limiting, missing credentials, and v5 → v6 migration safety
+
+#### Setting Up the Meta WhatsApp Webhook
+1. Add these values to your local `.env`:
+   - `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` (from Meta App Dashboard → WhatsApp → API Setup)
+   - `WHATSAPP_VERIFY_TOKEN` (any strong random secret string you choose)
+   - `WHATSAPP_APP_SECRET` (from Meta App Dashboard → App Settings → Basic → App Secret)
+2. Expose your local Flask server over HTTPS during testing (e.g. `ngrok http 5000` or your deployed HTTPS domain).
+3. In **Meta App Dashboard → WhatsApp → Configuration → Webhook**:
+   - **Callback URL:** `https://<your-domain>/webhooks/whatsapp`
+   - **Verify token:** the exact `WHATSAPP_VERIFY_TOKEN` from `.env`
+   - Click **Verify and save** (triggers `GET /webhooks/whatsapp`).
+4. Under **Webhook fields**, subscribe to **`messages`**.
+5. Link, verify, and opt in to your phone number in SmartSpend **Settings**, then send a WhatsApp question such as `How much did I spend this month?` or `STOP` to opt out.
+
+### ⏳ Optional External Credentials Needed (For Live Delivery)
+- Populate `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, and `WHATSAPP_APP_SECRET` (and approve templates in Meta WhatsApp Manager) for live WhatsApp alerts & chat assistant
+- Populate `SMTP_*` variables for live password reset emails
+- Populate `GEMINI_API_KEY` (Phase 4A) and `SERPAPI_API_KEY` (Phase 4B) if not yet added
 
 ---
 

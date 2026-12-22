@@ -1,25 +1,5 @@
-"""Routes for upcoming Phase 2+ modules so every sidebar item loads cleanly."""
+"""Routes for any remaining placeholder pages (all core modules are now implemented)."""
 
-from flask import Blueprint, render_template
-
-from app.constants import UPCOMING_PAGES
-from app.security import login_required
+from flask import Blueprint
 
 bp = Blueprint("pages", __name__)
-
-
-def _render_upcoming(key: str):
-    meta = UPCOMING_PAGES[key]
-    return render_template(
-        "pages/coming_soon.html",
-        active_nav=key,
-        page_title=meta["title"],
-        page_subtitle=f"Scheduled for {meta['phase']}",
-        meta=meta,
-    )
-
-
-@bp.route("/shopping")
-@login_required
-def shopping():
-    return _render_upcoming("shopping")

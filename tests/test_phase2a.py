@@ -376,3 +376,74 @@ def test_safe_migration_preserves_phase1_data(tmp_path):
     with app2.app_context():
         versions = [r["version"] for r in get_db().execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
         assert versions == expected_versions
+
+
+def test_notifications_display_ist_while_storing_utc(client, app, auth_helpers):
+    auth_helpers["register"](full_name="IST User", email="ist@example.com", password="Password1")
+
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE email = 'ist@example.com'").fetchone()["id"]
+        db.execute(
+            """
+            INSERT INTO notifications (user_id, notif_type, title, message, severity, created_at)
+            VALUES (?, 'system', 'Afternoon UTC', 'Msg 1', 'info', '2026-12-22 14:18:00')
+            """,
+            (uid,),
+        )
+        db.execute(
+            """
+            INSERT INTO notifications (user_id, notif_type, title, message, severity, created_at)
+            VALUES (?, 'system', 'Late Night UTC', 'Msg 2', 'info', '2026-12-22 20:30:00')
+            """,
+            (uid,),
+        )
+        db.commit()
+
+    html = client.get("/notifications").data.decode("utf-8")
+    # 14:18 UTC -> 07:48 PM IST same day
+    assert "2026-12-22 · 07:48 PM IST" in html
+    # 20:30 UTC -> 02:00 AM IST next day (midnight rollover handled!)
+    assert "2026-12-23 · 02:00 AM IST" in html
+    assert "14:18 UTC" not in html
+    assert "20:30 UTC" not in html
+
+    # Verify DB still stores UTC unchanged
+    with app.app_context():
+        db = get_db()
+        rows = [
+            r["created_at"]
+            for r in db.execute("SELECT created_at FROM notifications ORDER BY id").fetchall()
+        ]
+        assert rows == ["2026-12-22 14:18:00", "2026-12-22 20:30:00"]
+
+
+def test_budget_alerts_say_category_name_and_overall(client, app, auth_helpers):
+    from unittest.mock import patch
+
+    month = _current_month()
+    food_id = auth_helpers["get_category_id"]("Food", "expense")
+    auth_helpers["register"](full_name="Scope User", email="scope@example.com", password="Password1")
+    token = auth_helpers["get_csrf"]()
+
+    # Deliberately pick budget names that DO NOT contain "Food" or "overall"
+    client.post(
+        "/budgets/add",
+        data={"csrf_token": token, "name": "Monthly Cap", "category_id": food_id, "period_month": month, "amount": "1000"},
+    )
+    client.post(
+        "/budgets/add",
+        data={"csrf_token": token, "name": "My Limit", "category_id": "", "period_month": month, "amount": "1000"},
+    )
+
+    with patch("app.services.budgets.send_user_whatsapp_alert") as mock_wa:
+        _add_tx(client, token, "expense", "Lunch", "850", food_id)
+
+        assert mock_wa.call_count == 2
+        wa_labels = [c.kwargs["body_params"][0] for c in mock_wa.call_args_list]
+        assert any("Food" in lbl for lbl in wa_labels)
+        assert any("overall" in lbl.lower() for lbl in wa_labels)
+
+    notif_html = client.get("/notifications").data.decode("utf-8")
+    assert "Food category budget" in notif_html
+    assert "overall monthly budget" in notif_html

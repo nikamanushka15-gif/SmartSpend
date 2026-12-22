@@ -70,9 +70,7 @@
                     </div>
                     <p class="notif-message">{{ n.message }}</p>
                     <div class="notif-meta">
-                        <span class="tabular">{{ n.created_at[:10] | fmt_date }}</span>
-                        <span>·</span>
-                        <span>{{ n.created_at[11:16] }} UTC</span>
+                        <span class="tabular">{{ n.created_at | fmt_datetime_ist }}</span>
                         {% if n.period_month %}
                             <span>·</span>
                             <a href="{{ url_for('budgets.index', month=n.period_month) }}">View budget</a>
@@ -120,14 +118,40 @@
 </div>
 
 <div class="card" style="margin-top: 18px;">
-    <div style="display:flex; gap:12px; align-items:flex-start;">
-        <div class="empty-icon" style="width:38px; height:38px; flex-shrink:0;"><i data-lucide="message-square"></i></div>
-        <div>
-            <h3 class="card-title">WhatsApp Notifications</h3>
-            <p class="card-subtitle" style="margin-top:4px;">
-                Status: <strong>Not connected.</strong> WhatsApp delivery via Twilio or WhatsApp Business Platform is planned for Phase 4 and requires provider credentials and explicit opt-in.
-            </p>
+    <div style="display:flex; gap:12px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap;">
+        <div style="display:flex; gap:12px; align-items:flex-start; max-width: 720px;">
+            <div class="empty-icon" style="width:38px; height:38px; flex-shrink:0;"><i data-lucide="message-square"></i></div>
+            <div>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <h3 class="card-title">WhatsApp Notifications (Meta Cloud API)</h3>
+                    {% if not wa_connected %}
+                        <span class="badge badge-warning">Not connected</span>
+                    {% elif wa_prefs.is_verified and wa_prefs.opted_in %}
+                        <span class="badge badge-income">Active</span>
+                    {% elif wa_prefs.is_verified %}
+                        <span class="badge badge-phase">Opted out</span>
+                    {% else %}
+                        <span class="badge badge-phase">Not linked</span>
+                    {% endif %}
+                </div>
+                <p class="card-subtitle" style="margin-top:6px;">
+                    {% if not wa_connected %}
+                        Meta WhatsApp Cloud API credentials (<code>WHATSAPP_ACCESS_TOKEN</code> and <code>WHATSAPP_PHONE_NUMBER_ID</code>) are missing in <code>.env</code>. SmartSpend never simulates message delivery.
+                    {% elif wa_prefs.is_verified and wa_prefs.opted_in %}
+                        Linked to <strong class="tabular">{{ wa_prefs.phone_masked }}</strong> and opted in for approved template alerts.
+                        Chat webhook: <strong>{% if wa_webhook_connected %}Configured{% else %}Not connected{% endif %}</strong> (reply <strong>STOP</strong> anytime to opt out).
+                    {% elif wa_prefs.is_verified %}
+                        Your number <strong class="tabular">{{ wa_prefs.phone_masked }}</strong> is verified, but WhatsApp notifications are currently turned off.
+                    {% else %}
+                        Meta WhatsApp Cloud API is configured. Link, verify, and opt in with your phone number to receive alerts and use the chat assistant.
+                    {% endif %}
+                </p>
+            </div>
         </div>
+        <a href="{{ url_for('settings.index') }}#whatsapp-section" class="btn btn-secondary btn-sm">
+            <i data-lucide="settings"></i>
+            <span>Manage in Settings</span>
+        </a>
     </div>
 </div>
 {% endblock %}

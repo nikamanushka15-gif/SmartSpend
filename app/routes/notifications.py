@@ -1,6 +1,6 @@
 """In-app Notification Center routes."""
 
-from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
 
 from app.db import get_db
 from app.security import login_required
@@ -11,6 +11,11 @@ from app.services.notifications import (
     get_unread_count,
     mark_all_read,
     mark_notification_read,
+)
+from app.services.whatsapp import (
+    get_whatsapp_preferences,
+    is_webhook_configured,
+    is_whatsapp_configured,
 )
 
 bp = Blueprint("notifications", __name__)
@@ -39,6 +44,9 @@ def index():
         status_filter=status_filter,
         unread_count=unread_count,
         total_count=total_count,
+        wa_connected=is_whatsapp_configured(current_app.config),
+        wa_webhook_connected=is_webhook_configured(current_app.config),
+        wa_prefs=get_whatsapp_preferences(db, user_id),
     )
 
 

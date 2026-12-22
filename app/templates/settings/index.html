@@ -171,9 +171,12 @@
                 <span>Open Notification Center</span>
             </a>
 
-            <div class="alert alert-info" style="margin-top: 6px;">
-                <i data-lucide="plug-zap"></i>
-                <span>WhatsApp notification linking will be enabled in Phase 4 once provider API keys are configured.</span>
+            <div class="alert {% if smtp_connected %}alert-success{% else %}alert-info{% endif %}" style="margin-top: 6px;">
+                <i data-lucide="mail"></i>
+                <span>
+                    Password reset emails (SMTP):
+                    {% if smtp_connected %}<strong>Connected</strong>{% else %}<strong>Not connected</strong> (configure <code>SMTP_HOST</code> &amp; <code>SMTP_FROM_EMAIL</code> in <code>.env</code>){% endif %}
+                </span>
             </div>
 
             <form method="POST" action="{{ url_for('auth.logout') }}" style="margin-top: 4px;">
@@ -186,4 +189,202 @@
         </div>
     </section>
 </div>
+
+<!-- WhatsApp Cloud API Notifications -->
+<section class="card" id="whatsapp-section" style="margin-top: 20px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">WhatsApp Notifications (Meta Cloud API)</h2>
+            <p class="card-subtitle">Link and verify your WhatsApp number for template-based alerts ({{ wa_api_version }})</p>
+        </div>
+        {% if wa_connected %}
+            <span class="badge badge-income">Connected</span>
+        {% else %}
+            <span class="badge badge-warning">Not connected</span>
+        {% endif %}
+    </div>
+
+    {% if not wa_connected %}
+    <div class="alert alert-warning" style="margin-bottom: 16px;">
+        <i data-lucide="plug-zap"></i>
+        <span>
+            <strong>Not connected:</strong> Add <code>WHATSAPP_ACCESS_TOKEN</code> and
+            <code>WHATSAPP_PHONE_NUMBER_ID</code> to your <code>.env</code> file to enable real OTP verification,
+            template alerts, and chat assistant replies. SmartSpend never simulates message delivery.
+        </span>
+    </div>
+    {% endif %}
+
+    <div class="alert {% if wa_webhook_connected %}alert-info{% else %}alert-warning{% endif %}" style="margin-bottom: 16px;">
+        <i data-lucide="message-circle"></i>
+        <span>
+            <strong>Chat Assistant Webhook:</strong>
+            {% if wa_webhook_connected %}
+                Configured at <code>/webhooks/whatsapp</code>.
+            {% else %}
+                Not connected — set <code>WHATSAPP_VERIFY_TOKEN</code> and <code>WHATSAPP_APP_SECRET</code> in <code>.env</code>.
+            {% endif %}
+            Reply <strong>STOP</strong> in WhatsApp anytime to turn off alerts and chat access immediately.
+        </span>
+    </div>
+
+    <div class="settings-grid" style="margin-top: 0;">
+        <!-- Step 1: Link & Verify Phone -->
+        <div class="card" style="box-shadow: none; background: var(--bg-surface-2, rgba(255,255,255,0.02));">
+            <h3 class="card-title" style="font-size: 15px; margin-bottom: 8px;">1. Link &amp; Verify Phone Number</h3>
+
+            {% if wa_prefs.phone_number %}
+            <p class="text-secondary" style="font-size: 13px; margin-bottom: 12px;">
+                Current number: <strong class="tabular">{{ wa_prefs.phone_masked }}</strong> —
+                {% if wa_prefs.is_verified %}
+                    <span class="badge badge-income">Verified</span>
+                {% elif wa_prefs.has_pending_otp %}
+                    <span class="badge badge-warning">Pending OTP</span>
+                {% else %}
+                    <span class="badge badge-phase">Unverified</span>
+                {% endif %}
+            </p>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('settings.whatsapp_verify_request') }}" class="auth-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label for="waPhone" class="form-label">WhatsApp Number (with country code)</label>
+                    <input
+                        type="tel"
+                        id="waPhone"
+                        name="phone_number"
+                        class="form-control"
+                        placeholder="+919876543210"
+                        value="{{ '+' + wa_prefs.phone_number if wa_prefs.phone_number else '' }}"
+                        required
+                    >
+                    <span class="field-hint">Include country code (10–15 digits). Changing your number resets verification and opt-in.</span>
+                </div>
+                <div>
+                    <button type="submit" class="btn btn-primary" {% if not wa_connected %}disabled aria-disabled="true"{% endif %}>
+                        <i data-lucide="send"></i> Send Verification Code
+                    </button>
+                </div>
+            </form>
+
+            {% if wa_prefs.has_pending_otp %}
+            <form method="POST" action="{{ url_for('settings.whatsapp_verify_confirm') }}" class="auth-form" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-color);">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label for="waOtpCode" class="form-label">Enter 6-Digit Verification Code</label>
+                    <input type="text" id="waOtpCode" name="otp_code" class="form-control tabular" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="123456" required>
+                </div>
+                <div>
+                    <button type="submit" class="btn btn-primary">
+                        <i data-lucide="check-circle"></i> Verify Number
+                    </button>
+                </div>
+            </form>
+            {% endif %}
+
+            {% if wa_prefs.phone_number %}
+            <form method="POST" action="{{ url_for('settings.whatsapp_disconnect') }}" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-color);">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-danger btn-sm">
+                    <i data-lucide="unlink"></i> Disconnect WhatsApp
+                </button>
+            </form>
+            {% endif %}
+        </div>
+
+        <!-- Step 2: Explicit Opt-In & Notification Toggles -->
+        <div class="card" style="box-shadow: none; background: var(--bg-surface-2, rgba(255,255,255,0.02));">
+            <h3 class="card-title" style="font-size: 15px; margin-bottom: 8px;">2. Consent &amp; Alert Preferences</h3>
+            <p class="text-secondary" style="font-size: 13px; margin-bottom: 12px;">
+                Messages are sent only using pre-approved Meta templates, only after verification and explicit opt-in.
+            </p>
+
+            <form method="POST" action="{{ url_for('settings.whatsapp_save_preferences') }}" class="auth-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <label class="checkbox-label" style="font-weight: 600;">
+                    <input type="checkbox" name="opted_in" {% if wa_prefs.opted_in %}checked{% endif %} {% if not wa_prefs.is_verified %}disabled{% endif %}>
+                    <span>I explicitly opt in to receive SmartSpend alerts on WhatsApp</span>
+                </label>
+
+                <div style="display: grid; gap: 8px; margin-top: 8px; padding-left: 4px;">
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="daily_summary" {% if wa_prefs.daily_summary %}checked{% endif %} {% if not wa_prefs.is_verified %}disabled{% endif %}>
+                        <span>Daily expense &amp; income summary</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="budget_80" {% if wa_prefs.budget_80 %}checked{% endif %} {% if not wa_prefs.is_verified %}disabled{% endif %}>
+                        <span>Budget reached 80% warning</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="budget_exceeded" {% if wa_prefs.budget_exceeded %}checked{% endif %} {% if not wa_prefs.is_verified %}disabled{% endif %}>
+                        <span>Budget exceeded alert</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="recurring_reminder" {% if wa_prefs.recurring_reminder %}checked{% endif %} {% if not wa_prefs.is_verified %}disabled{% endif %}>
+                        <span>Upcoming recurring payment reminder</span>
+                    </label>
+                </div>
+
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px;">
+                    <button type="submit" class="btn btn-primary" {% if not wa_prefs.is_verified %}disabled{% endif %}>
+                        <i data-lucide="save"></i> Save WhatsApp Preferences
+                    </button>
+                </div>
+            </form>
+
+            {% if wa_connected and wa_prefs.is_verified and wa_prefs.opted_in and wa_prefs.daily_summary %}
+            <form method="POST" action="{{ url_for('settings.whatsapp_send_daily_summary') }}" style="margin-top: 12px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-secondary btn-sm">
+                    <i data-lucide="message-square"></i> Send Today's Summary Now
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if wa_deliveries %}
+    <div style="margin-top: 18px;">
+        <h3 class="card-title" style="font-size: 14px; margin-bottom: 10px;">Recent WhatsApp Delivery Status</h3>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Time (UTC)</th>
+                        <th>Alert Type</th>
+                        <th>Template</th>
+                        <th>Recipient</th>
+                        <th>Status</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in wa_deliveries %}
+                    <tr>
+                        <td class="tabular" style="font-size: 12px;">{{ d.created_at }}</td>
+                        <td>{{ d.alert_type | replace('_', ' ') | title }}</td>
+                        <td><code style="font-size: 12px;">{{ d.template_name }}</code></td>
+                        <td class="tabular">{{ d.recipient_masked }}</td>
+                        <td>
+                            {% if d.status == 'sent' %}
+                                <span class="badge badge-income">Sent</span>
+                            {% elif d.status == 'failed' %}
+                                <span class="badge badge-expense">Failed</span>
+                            {% else %}
+                                <span class="badge badge-phase">{{ d.status | replace('_', ' ') | title }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-secondary" style="font-size: 12px;">
+                            {% if d.provider_message_id %}ID: {{ d.provider_message_id }}{% elif d.error_message %}{{ d.error_message }}{% else %}—{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</section>
 {% endblock %}

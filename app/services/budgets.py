@@ -4,8 +4,11 @@ from datetime import date, datetime
 from decimal import Decimal
 import sqlite3
 
+from flask import current_app, has_app_context
+
 from app.constants import CURRENCY_SYMBOLS, DEFAULT_CURRENCY
 from app.services.notifications import create_notification
+from app.services.whatsapp import send_user_whatsapp_alert
 
 
 def current_period_month() -> str:
@@ -189,6 +192,7 @@ def sync_budget_notifications(
 
     symbol = currency_symbol or _get_user_currency_symbol(db, user_id)
     created = 0
+    wa_queue: list[dict] = []
 
     for period in periods:
         budgets = get_budgets_with_progress(db, user_id, period)
@@ -214,6 +218,28 @@ def sync_budget_notifications(
                 )
                 if inserted:
                     created += 1
+                    wa_label = (
+                        b["name"]
+                        if (
+                            ("overall" in b["name"].lower())
+                            if b["is_overall"]
+                            else (b["category_name"].lower() in b["name"].lower())
+                        )
+                        else f"{b['name']} ({'overall' if b['is_overall'] else b['category_name']})"
+                    )
+                    wa_queue.append(
+                        {
+                            "alert_type": "budget_exceeded",
+                            "dedup_key": f"wa:{dedup_key}",
+                            "params": [
+                                wa_label,
+                                "EXCEEDED",
+                                f"{b['percentage']}%",
+                                f"{symbol}{b['spent']:,.2f}",
+                                f"{symbol}{b['budget_amount']:,.2f}",
+                            ],
+                        }
+                    )
             elif b["status"] == "warning":
                 dedup_key = f"budget:{b['id']}:{period}:warning_80"
                 inserted = create_notification(
@@ -233,7 +259,49 @@ def sync_budget_notifications(
                 )
                 if inserted:
                     created += 1
+                    wa_label = (
+                        b["name"]
+                        if (
+                            ("overall" in b["name"].lower())
+                            if b["is_overall"]
+                            else (b["category_name"].lower() in b["name"].lower())
+                        )
+                        else f"{b['name']} ({'overall' if b['is_overall'] else b['category_name']})"
+                    )
+                    wa_queue.append(
+                        {
+                            "alert_type": "budget_80",
+                            "dedup_key": f"wa:{dedup_key}",
+                            "params": [
+                                wa_label,
+                                "80% warning",
+                                f"{b['percentage']}%",
+                                f"{symbol}{b['spent']:,.2f}",
+                                f"{symbol}{b['budget_amount']:,.2f}",
+                            ],
+                        }
+                    )
 
     if created:
         db.commit()
+
+    # Dispatch WhatsApp alerts safely without ever blocking or breaking budget updates
+    if wa_queue and has_app_context():
+        template_name = str(
+            current_app.config.get("WHATSAPP_TEMPLATE_BUDGET_ALERT") or "smartspend_budget_alert"
+        ).strip()
+        for item in wa_queue:
+            try:
+                send_user_whatsapp_alert(
+                    db,
+                    user_id=user_id,
+                    alert_type=item["alert_type"],
+                    template_name=template_name,
+                    body_params=item["params"],
+                    dedup_key=item["dedup_key"],
+                    config=current_app.config,
+                )
+            except Exception:
+                continue
+
     return created

@@ -226,6 +226,130 @@ MIGRATIONS: list[tuple[int, str, str]] = [
             ON settlements (group_id, settlement_date DESC, id DESC);
         """,
     ),
+    (
+        5,
+        "phase4c_whatsapp_and_password_reset",
+        """
+        CREATE TABLE IF NOT EXISTS whatsapp_preferences (
+            user_id INTEGER PRIMARY KEY,
+            phone_number TEXT NOT NULL DEFAULT '',
+            is_verified INTEGER NOT NULL DEFAULT 0 CHECK (is_verified IN (0, 1)),
+            verified_at TEXT,
+            otp_hash TEXT,
+            otp_expires_at TEXT,
+            otp_attempts INTEGER NOT NULL DEFAULT 0,
+            opted_in INTEGER NOT NULL DEFAULT 0 CHECK (opted_in IN (0, 1)),
+            opted_in_at TEXT,
+            daily_summary INTEGER NOT NULL DEFAULT 0 CHECK (daily_summary IN (0, 1)),
+            budget_80 INTEGER NOT NULL DEFAULT 0 CHECK (budget_80 IN (0, 1)),
+            budget_exceeded INTEGER NOT NULL DEFAULT 0 CHECK (budget_exceeded IN (0, 1)),
+            recurring_reminder INTEGER NOT NULL DEFAULT 0 CHECK (recurring_reminder IN (0, 1)),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS whatsapp_delivery_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            alert_type TEXT NOT NULL CHECK (
+                alert_type IN (
+                    'verification_otp',
+                    'daily_summary',
+                    'budget_80',
+                    'budget_exceeded',
+                    'recurring_reminder'
+                )
+            ),
+            template_name TEXT NOT NULL,
+            recipient_masked TEXT NOT NULL,
+            dedup_key TEXT,
+            status TEXT NOT NULL CHECK (status IN ('pending', 'sent', 'failed', 'not_connected', 'skipped')),
+            provider_message_id TEXT,
+            http_status INTEGER,
+            error_message TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_wa_delivery_dedup
+            ON whatsapp_delivery_log (user_id, dedup_key)
+            WHERE dedup_key IS NOT NULL;
+
+        CREATE INDEX IF NOT EXISTS idx_wa_delivery_user
+            ON whatsapp_delivery_log (user_id, created_at DESC, id DESC);
+
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            expires_at TEXT NOT NULL,
+            used_at TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_pw_reset_user
+            ON password_reset_tokens (user_id, created_at DESC);
+        """,
+    ),
+    (
+        6,
+        "phase4d_whatsapp_chat_webhook",
+        """
+        CREATE TABLE IF NOT EXISTS whatsapp_processed_messages (
+            message_id TEXT PRIMARY KEY,
+            sender_masked TEXT NOT NULL,
+            user_id INTEGER,
+            processed_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_wa_processed_user
+            ON whatsapp_processed_messages (user_id, processed_at DESC);
+
+        -- Safely rebuild whatsapp_delivery_log so alert_type allows 'chat_reply'
+        CREATE TABLE IF NOT EXISTS whatsapp_delivery_log_v6 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            alert_type TEXT NOT NULL CHECK (
+                alert_type IN (
+                    'verification_otp',
+                    'daily_summary',
+                    'budget_80',
+                    'budget_exceeded',
+                    'recurring_reminder',
+                    'chat_reply'
+                )
+            ),
+            template_name TEXT NOT NULL,
+            recipient_masked TEXT NOT NULL,
+            dedup_key TEXT,
+            status TEXT NOT NULL CHECK (status IN ('pending', 'sent', 'failed', 'not_connected', 'skipped')),
+            provider_message_id TEXT,
+            http_status INTEGER,
+            error_message TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+
+        INSERT INTO whatsapp_delivery_log_v6
+            (id, user_id, alert_type, template_name, recipient_masked, dedup_key,
+             status, provider_message_id, http_status, error_message, created_at)
+        SELECT id, user_id, alert_type, template_name, recipient_masked, dedup_key,
+               status, provider_message_id, http_status, error_message, created_at
+        FROM whatsapp_delivery_log;
+
+        DROP TABLE whatsapp_delivery_log;
+        ALTER TABLE whatsapp_delivery_log_v6 RENAME TO whatsapp_delivery_log;
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_wa_delivery_dedup
+            ON whatsapp_delivery_log (user_id, dedup_key)
+            WHERE dedup_key IS NOT NULL;
+
+        CREATE INDEX IF NOT EXISTS idx_wa_delivery_user
+            ON whatsapp_delivery_log (user_id, created_at DESC, id DESC);
+        """,
+    ),
 ]
 
 

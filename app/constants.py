@@ -73,7 +73,7 @@ NAV_ITEMS = [
     {"id": "recurring", "label": "Recurring Expenses", "icon": "repeat", "endpoint": "recurring.index", "group": "Planning", "phase": 1},
     {"id": "splits", "label": "Split Expenses", "icon": "users", "endpoint": "splits.index", "group": "Planning", "phase": 1},
     {"id": "calendar", "label": "Financial Calendar", "icon": "calendar-days", "endpoint": "calendar.index", "group": "Tools", "phase": 1},
-    {"id": "shopping", "label": "Smart Shopping", "icon": "shopping-bag", "endpoint": "pages.shopping", "group": "Smart", "phase": 4},
+    {"id": "shopping", "label": "Smart Shopping", "icon": "shopping-bag", "endpoint": "shopping.index", "group": "Smart", "phase": 1},
     {"id": "assistant", "label": "AI Assistant", "icon": "sparkles", "endpoint": "assistant.index", "group": "Smart", "phase": 1},
     {"id": "reports", "label": "Reports", "icon": "file-text", "endpoint": "reports.index", "group": "Tools", "phase": 1},
     {"id": "notifications", "label": "Notifications", "icon": "bell", "endpoint": "notifications.index", "group": "Account", "phase": 1},
