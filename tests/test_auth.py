@@ -4,7 +4,12 @@ from app.db import get_db
 
 
 def test_unauthenticated_redirects_to_login(client):
-    res = client.get("/")
+    # "/" now serves the public landing page; protected pages still redirect to /login
+    landing = client.get("/")
+    assert landing.status_code == 200
+    assert b"Get Started" in landing.data
+
+    res = client.get("/transactions")
     assert res.status_code == 302
     assert "/login" in res.headers["Location"]
 

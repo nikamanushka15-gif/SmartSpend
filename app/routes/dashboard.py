@@ -21,8 +21,11 @@ bp = Blueprint("dashboard", __name__)
 
 
 @bp.route("/")
-@login_required
 def index():
+    # Logged-out visitors see the public landing page; logged-in users see the dashboard.
+    if g.user is None:
+        return render_template("landing/index.html")
+
     db = get_db()
     user_id = g.user["id"]
     currency = g.user_settings["currency"]

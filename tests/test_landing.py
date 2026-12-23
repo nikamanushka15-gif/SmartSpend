@@ -1,0 +1,51 @@
+"""Tests for the public landing page served on '/' to logged-out visitors."""
+
+
+def test_logged_out_root_serves_distinct_public_landing_page(client):
+    res = client.get("/")
+    assert res.status_code == 200
+    html = res.data.decode("utf-8")
+
+    # Visually distinct marketing shell (no dashboard sidebar/topbar)
+    assert "landing.css" in html
+    assert "lp-hero" in html
+    assert 'id="sidebar"' not in html
+    assert "Total Balance" not in html
+
+    # Real hero, CTAs, and feature cards only
+    assert "Spend smart." in html
+    assert 'href="/login"' in html
+    assert 'href="/register"' in html
+    assert "Log in" in html
+    assert "Get Started" in html
+    for feature in (
+        "Income &amp; Expenses",
+        "Budgets &amp; IST Alerts",
+        "Analytics &amp; Charts",
+        "Savings Goals",
+        "Recurring Expenses",
+        "Split Expenses",
+        "Calendar &amp; Reports",
+        "Smart Shopping &amp; AI",
+    ):
+        assert feature in html
+
+    # Illustrative card must be clearly marked as a preview (never fake user balance)
+    assert "Layout Preview" in html
+    assert 'name="viewport"' in html
+
+    # Dedicated stylesheet is served cleanly
+    css_res = client.get("/static/css/landing.css")
+    assert css_res.status_code == 200
+    assert b"--lp-bg" in css_res.data
+
+
+def test_logged_in_root_serves_dashboard(client, auth_helpers):
+    auth_helpers["register"](email="dashview@example.com")
+    res = client.get("/")
+    assert res.status_code == 200
+    html = res.data.decode("utf-8")
+
+    assert "Total Balance" in html
+    assert 'id="sidebar"' in html
+    assert "lp-hero" not in html

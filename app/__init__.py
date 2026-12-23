@@ -30,6 +30,7 @@ def _compute_static_version(app: Flask) -> str:
     latest = 0
     for rel in (
         "css/style.css",
+        "css/landing.css",
         "js/app.js",
         "js/transactions.js",
         "js/dashboard.js",

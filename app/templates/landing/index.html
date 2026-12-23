@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="SmartSpend — Personal finance, budgets, analytics, split bills, PDF/Excel reports, smart shopping, and AI & WhatsApp assistant.">
+    <title>SmartSpend — Spend smart. Save better.</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css', v=static_version) }}">
+</head>
+<body class="lp-body">
+    <header class="lp-nav" id="lpNav">
+        <div class="lp-container lp-nav-inner">
+            <a href="{{ url_for('dashboard.index') }}" class="lp-brand">
+                <span class="lp-brand-mark" aria-hidden="true"><i data-lucide="wallet"></i></span>
+                <span>SmartSpend</span>
+            </a>
+
+            <nav class="lp-links" aria-label="Landing navigation">
+                <a href="#features">Features</a>
+                <a href="#how-it-works">How it works</a>
+                <a href="#privacy">Privacy</a>
+            </nav>
+
+            <div class="lp-nav-actions">
+                <a href="{{ url_for('auth.login') }}" class="lp-btn lp-btn-ghost">Log in</a>
+                <a href="{{ url_for('auth.register') }}" class="lp-btn lp-btn-primary">Get Started</a>
+            </div>
+
+            <button type="button" class="lp-menu-toggle" id="lpMenuBtn" aria-label="Toggle navigation menu" aria-expanded="false">
+                <i data-lucide="menu"></i>
+            </button>
+        </div>
+    </header>
+
+    <main>
+        <!-- Hero Section -->
+        <section class="lp-hero">
+            <div class="lp-container lp-hero-grid">
+                <div>
+                    <span class="lp-eyebrow">
+                        <i data-lucide="sparkles"></i>
+                        Personal Finance &amp; Smart Shopping
+                    </span>
+                    <h1 class="lp-hero-title">Spend smart.<br><span>Save better.</span></h1>
+                    <p class="lp-hero-sub">
+                        Track daily income and expenses, set monthly budgets with automatic 80% alerts, split group bills,
+                        export rupee-ready reports, and compare nearby or online prices — built for students and everyday savers.
+                    </p>
+                    <div class="lp-cta-row">
+                        <a href="{{ url_for('auth.register') }}" class="lp-btn lp-btn-primary lp-btn-lg">
+                            <span>Get Started</span>
+                            <i data-lucide="arrow-right"></i>
+                        </a>
+                        <a href="{{ url_for('auth.login') }}" class="lp-btn lp-btn-outline lp-btn-lg">
+                            Log in
+                        </a>
+                    </div>
+                    <div class="lp-hero-meta">
+                        <span><i data-lucide="check-circle-2"></i> Free personal accounts</span>
+                        <span><i data-lucide="check-circle-2"></i> INR default (USD/EUR/GBP supported)</span>
+                        <span><i data-lucide="check-circle-2"></i> Per-user isolated data</span>
+                    </div>
+                </div>
+
+                <!-- Clearly labeled illustrative layout preview -->
+                <aside class="lp-preview" aria-label="Illustrative layout preview">
+                    <div class="lp-preview-top">
+                        <span>SmartSpend Workspace</span>
+                        <span class="lp-preview-pill">Layout Preview</span>
+                    </div>
+                    <div class="lp-preview-kpis">
+                        <div class="lp-mini-card">
+                            <small>Income &amp; Expenses</small>
+                            <strong>Real SQL Data</strong>
+                        </div>
+                        <div class="lp-mini-card positive">
+                            <small>Budget Alerts</small>
+                            <strong>80% &amp; Exceeded</strong>
+                        </div>
+                    </div>
+                    <div class="lp-preview-bars">
+                        <div class="lp-bar-row">
+                            <div class="lp-bar-head"><span>Track Transactions</span><span>Instant</span></div>
+                            <div class="lp-bar-track"><div class="lp-bar-fill" style="width: 100%; background: #38bdf8;"></div></div>
+                        </div>
+                        <div class="lp-bar-row">
+                            <div class="lp-bar-head"><span>Budget Threshold Alerts</span><span>80% Warning</span></div>
+                            <div class="lp-bar-track"><div class="lp-bar-fill" style="width: 80%; background: #fbbf24;"></div></div>
+                        </div>
+                        <div class="lp-bar-row">
+                            <div class="lp-bar-head"><span>Savings Goals &amp; Progress</span><span>Live Math</span></div>
+                            <div class="lp-bar-track"><div class="lp-bar-fill" style="width: 65%; background: #34d399;"></div></div>
+                        </div>
+                    </div>
+                </aside>
+            </div>
+        </section>
+
+        <!-- Real Feature Cards -->
+        <section class="lp-section" id="features">
+            <div class="lp-container">
+                <div class="lp-section-head">
+                    <span class="lp-section-tag">Features</span>
+                    <h2>Everything you need to manage money clearly</h2>
+                    <p>Every module in SmartSpend is connected to your own database records — no hardcoded balances or fake integrations.</p>
+                </div>
+
+                <div class="lp-features-grid">
+                    <article class="lp-feature-card">
+                        <div class="lp-feature-icon"><i data-lucide="arrow-left-right"></i></div>
+                        <h3>Income &amp; Expenses</h3>
+                        <p>Add, edit, delete, search, filter, and sort transactions with custom expense categories that preserve historical labels.</p>
+                    </article>
+
+                    <article class="lp-feature-card">
+                        <div class="lp-feature-icon teal"><i data-lucide="gauge"></i></div>
+                        <h3>Budgets &amp; IST Alerts</h3>
+                        <p>Create overall or category budgets and get deduplicated in-app alerts at 80% usage and when exceeded, displayed in IST.</p>
+                    </article>
+
+                    <article class="lp-feature-card">
+                        <div class="lp-feature-icon"><i data-lucide="bar-chart-3"></i></div>
+                        <h3>Analytics &amp; Charts</h3>
+                        <p>Explore custom date ranges, weekly spending, category breakdowns, highest spending category, and last-month comparisons.</p>
+                    </article>
+
+                    <article class="lp-feature-card">
+                        <div class="lp-feature-icon teal"><i data-lucide="piggy-bank"></i></div>
+                        <h3>Savings Goals</h3>
+                        <p>Track multiple target goals, log contributions over time, and monitor saved, remaining, and completion progress.</p>
+                    </article>
+
+                    <article class="lp-feature-card">
+                        <div class="lp-feature-icon"><i data-lucide="repeat"></i></div>
+                        <h3>Recurring Expenses</h3>
+                        <p>Schedule daily, weekly, monthly, or yearly bills with month-end safety, reminders, and duplicate-proof occurrence tracking.</p>
+                    </article>
+
+                    <article class="lp-feature-card">
+                        <div class="lp-feature-icon teal"><i data-lucide="users"></i></div>
+                        <h3>Split Expenses</h3>
+                        <p>Create groups, split equally or with custom shares, view exact who-owes-whom balances, and record pending or settled payments.</p>
+                    </article>
+
+                    <article class="lp-feature-card">
+                        <div class="lp-feature-icon"><i data-lucide="file-spreadsheet"></i></div>
+                        <h3>Calendar &amp; Reports</h3>
+                        <p>Browse month/week/day transaction calendars and export rupee-ready PDF reports and formula-safe Excel workbooks.</p>
+                    </article>
+
+                    <article class="lp-feature-card">
+                        <div class="lp-feature-icon teal"><i data-lucide="shopping-bag"></i></div>
+                        <h3>Smart Shopping &amp; AI</h3>
+                        <p>Find nearby shops on OpenStreetMap, compare online listings via SerpApi, and ask your finance assistant or WhatsApp bot.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- How It Works -->
+        <section class="lp-section lp-section-alt" id="how-it-works">
+            <div class="lp-container">
+                <div class="lp-section-head">
+                    <span class="lp-section-tag">How It Works</span>
+                    <h2>Start tracking in three simple steps</h2>
+                </div>
+
+                <div class="lp-steps">
+                    <div class="lp-step">
+                        <span class="lp-step-num">1</span>
+                        <h3>Create your account</h3>
+                        <p>Sign up in seconds with secure password hashing, INR default currency, and your choice of Dark Navy, Midnight Slate, or Light theme.</p>
+                    </div>
+                    <div class="lp-step">
+                        <span class="lp-step-num">2</span>
+                        <h3>Log transactions &amp; budgets</h3>
+                        <p>Add income, expenses, recurring bills, and savings goals. SmartSpend calculates balances, charts, and budget warnings automatically.</p>
+                    </div>
+                    <div class="lp-step">
+                        <span class="lp-step-num">3</span>
+                        <h3>Review insights &amp; save</h3>
+                        <p>Export PDF/Excel summaries, compare nearby and online prices before buying, or connect optional Gemini AI and WhatsApp alerts.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Security & Transparency -->
+        <section class="lp-section" id="privacy">
+            <div class="lp-container">
+                <div class="lp-section-head">
+                    <span class="lp-section-tag">Security &amp; Honesty</span>
+                    <h2>Built to protect your data and stay transparent</h2>
+                </div>
+
+                <div class="lp-trust-grid">
+                    <div class="lp-trust-item">
+                        <i data-lucide="shield-check"></i>
+                        <div>
+                            <h3>Isolated &amp; CSRF-Protected</h3>
+                            <p>Every query is scoped to your account, passwords are hashed with Werkzeug, and forms use per-session CSRF tokens.</p>
+                        </div>
+                    </div>
+                    <div class="lp-trust-item">
+                        <i data-lucide="lock"></i>
+                        <div>
+                            <h3>Anonymous AI Summaries</h3>
+                            <p>All figures are calculated in Python. Only anonymous numeric summaries are sent when Gemini AI is enabled — never emails or passwords.</p>
+                        </div>
+                    </div>
+                    <div class="lp-trust-item">
+                        <i data-lucide="info"></i>
+                        <div>
+                            <h3>No Fake Integrations</h3>
+                            <p>When optional keys for Gemini, SerpApi, Brevo/SMTP, or Meta WhatsApp are unset, SmartSpend honestly reports “Not connected”.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Bottom CTA -->
+        <section class="lp-section" style="padding-top: 0;">
+            <div class="lp-container">
+                <div class="lp-cta-band">
+                    <h2>Ready to take control of your spending?</h2>
+                    <p>Create your free SmartSpend account and see every rupee clearly in one place.</p>
+                    <div class="lp-cta-row">
+                        <a href="{{ url_for('auth.register') }}" class="lp-btn lp-btn-white lp-btn-lg">
+                            Get Started
+                            <i data-lucide="arrow-right"></i>
+                        </a>
+                        <a href="{{ url_for('auth.login') }}" class="lp-btn lp-btn-lg" style="color:#fff; border-color: rgba(255,255,255,0.28);">
+                            Log in
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="lp-footer">
+        <div class="lp-container lp-footer-inner">
+            <span>&copy; SmartSpend — Spend smart. Save better.</span>
+            <div class="lp-footer-links">
+                <a href="{{ url_for('auth.login') }}">Log in</a>
+                <a href="{{ url_for('auth.register') }}">Get Started</a>
+                <a href="#features">Features</a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            if (window.lucide) window.lucide.createIcons();
+            var nav = document.getElementById("lpNav");
+            var btn = document.getElementById("lpMenuBtn");
+            if (nav && btn) {
+                btn.addEventListener("click", function () {
+                    var open = nav.classList.toggle("open");
+                    btn.setAttribute("aria-expanded", open ? "true" : "false");
+                });
+                nav.querySelectorAll(".lp-links a").forEach(function (a) {
+                    a.addEventListener("click", function () {
+                        nav.classList.remove("open");
+                        btn.setAttribute("aria-expanded", "false");
+                    });
+                });
+            }
+        });
+    </script>
+</body>
+</html>
