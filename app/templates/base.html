@@ -4,6 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="{{ app_name }}">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}">
     <title>{% block title %}{{ page_title or app_name }}{% endblock %} — {{ app_name }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -89,6 +96,10 @@
             </div>
 
             <div class="topbar-right">
+                <button type="button" class="btn btn-secondary btn-sm" id="pwaInstallBtn" style="display:none;" title="Install SmartSpend app">
+                    <i data-lucide="download"></i>
+                    <span class="btn-label">Install</span>
+                </button>
                 <span class="currency-pill" title="Active currency">{{ current_currency }} ({{ currency_symbol }})</span>
                 <a href="{{ url_for('notifications.index') }}" class="btn btn-icon bell-btn" title="Notifications" aria-label="Notifications">
                     <i data-lucide="bell"></i>

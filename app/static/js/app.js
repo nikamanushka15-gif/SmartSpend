@@ -189,4 +189,39 @@
             if (parent) parent.classList.add("selected");
         });
     });
+
+    // Register PWA service worker (public static assets only — never caches private data)
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+        });
+    }
+
+    // Optional install button powered by beforeinstallprompt
+    let deferredInstallPrompt = null;
+    const installBtn = document.getElementById("pwaInstallBtn");
+    window.addEventListener("beforeinstallprompt", (event) => {
+        event.preventDefault();
+        deferredInstallPrompt = event;
+        if (installBtn) {
+            installBtn.style.display = "inline-flex";
+        }
+    });
+    if (installBtn) {
+        installBtn.addEventListener("click", async () => {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            try {
+                await deferredInstallPrompt.userChoice;
+            } catch (_err) {
+                // Ignore dismissal errors
+            }
+            deferredInstallPrompt = null;
+            installBtn.style.display = "none";
+        });
+    }
+    window.addEventListener("appinstalled", () => {
+        deferredInstallPrompt = null;
+        if (installBtn) installBtn.style.display = "none";
+    });
 })();

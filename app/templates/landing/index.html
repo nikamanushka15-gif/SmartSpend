@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}">
     <meta name="description" content="SmartSpend — Personal finance, budgets, analytics, split bills, PDF/Excel reports, smart shopping, and AI & WhatsApp assistant.">
     <title>SmartSpend — Spend smart. Save better.</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -397,6 +402,13 @@
                     });
                 }, { threshold: 0.12 });
                 reveals.forEach(function (el) { observer.observe(el); });
+            }
+
+            // Register PWA service worker (static allowlist only — never caches private data)
+            if ("serviceWorker" in navigator) {
+                window.addEventListener("load", function () {
+                    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+                });
             }
         });
     </script>
