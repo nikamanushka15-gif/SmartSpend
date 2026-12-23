@@ -78,6 +78,28 @@
                 <div class="progress-fill {{ 'completed' if goal.completed else '' }}" style="width: {{ goal.bar_percentage }}%;"></div>
             </div>
 
+            {% if not goal.completed %}
+            <div class="text-secondary tabular" style="font-size: 12.5px; margin-top: 8px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                {% if goal.deadline_status == 'on_track' %}
+                    <span title="Remaining divided by months left (days / 30.4375 rounded up), rounded up to the nearest cent/paisa.">
+                        Monthly needed: <strong class="text-accent">{{ goal.monthly_amount_needed | money }}/mo</strong>
+                    </span>
+                    <span class="text-muted">{{ goal.months_left }} month{{ '' if goal.months_left == 1 else 's' }} left ({{ goal.days_left }} days)</span>
+                {% elif goal.deadline_status == 'due_soon' %}
+                    <span>
+                        Monthly needed: <strong class="text-accent">{{ goal.monthly_amount_needed | money }}</strong> this month
+                    </span>
+                    <span class="text-muted">{{ goal.days_left }} day{{ '' if goal.days_left == 1 else 's' }} left</span>
+                {% elif goal.deadline_status == 'due_today' %}
+                    <span style="color: #fbbf24; font-weight: 600;">Due today — {{ goal.remaining_amount | money }} remaining</span>
+                {% elif goal.deadline_status == 'overdue' %}
+                    <span class="text-negative" style="font-weight: 600;">Deadline passed ({{ goal.days_left | abs }} day{{ '' if (goal.days_left | abs) == 1 else 's' }} ago) — {{ goal.remaining_amount | money }} remaining</span>
+                {% else %}
+                    <span class="text-muted">Set a target date to see the monthly amount needed.</span>
+                {% endif %}
+            </div>
+            {% endif %}
+
             <div class="budget-footer" style="flex-wrap: wrap;">
                 {% if goal.completed %}
                     <span class="text-positive tabular" style="font-weight: 600;">
