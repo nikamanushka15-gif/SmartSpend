@@ -17,6 +17,13 @@ from app.security import (
 )
 from app.services.budgets import sync_budget_notifications
 from app.services.finance import get_user_categories, query_transactions
+from app.services.import_tx import (
+    MAX_CSV_BYTES,
+    MAX_IMPORT_ROWS,
+    mark_duplicates,
+    parse_csv_transactions,
+    save_confirmed_transactions,
+)
 
 bp = Blueprint("transactions", __name__)
 
@@ -473,3 +480,110 @@ def get_transaction_api(tx_id: int):
         return jsonify({"error": "Transaction not found."}), 404
 
     return jsonify(dict(row))
+
+
+@bp.route("/transactions/import", methods=["GET"])
+@login_required
+def import_page():
+    """Render the CSV import & client-side UPI screenshot scan page."""
+    db = get_db()
+    user_id = g.user["id"]
+    expense_categories = [dict(c) for c in get_user_categories(db, user_id, kind="expense")]
+    income_sources = [dict(c) for c in get_user_categories(db, user_id, kind="income")]
+    initial_tab = request.args.get("tab", "upi").strip().lower()
+    if initial_tab not in ("upi", "csv"):
+        initial_tab = "upi"
+
+    return render_template(
+        "transactions/import.html",
+        active_nav="transactions",
+        page_title="Import & Scan Transactions",
+        page_subtitle="Scan UPI screenshots privately in your browser or import a CSV statement",
+        expense_categories=expense_categories,
+        income_sources=income_sources,
+        payment_methods=PAYMENT_METHODS,
+        max_import_rows=MAX_IMPORT_ROWS,
+        max_csv_kb=MAX_CSV_BYTES // 1024,
+        initial_tab=initial_tab,
+        today_iso=date.today().isoformat(),
+    )
+
+
+@bp.route("/api/transactions/import/parse-csv", methods=["POST"])
+@login_required
+def import_parse_csv():
+    """Parse an uploaded CSV file into editable preview rows (does NOT save to DB)."""
+    db = get_db()
+    user_id = g.user["id"]
+
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return jsonify({"error": "Please choose a .csv file to upload."}), 400
+
+    filename = uploaded.filename.strip().lower()
+    if not filename.endswith(".csv"):
+        return jsonify({"error": "Only .csv files are supported."}), 400
+
+    raw_bytes = uploaded.read(MAX_CSV_BYTES + 1)
+    if len(raw_bytes) > MAX_CSV_BYTES:
+        return jsonify({"error": f"CSV file exceeds the {MAX_CSV_BYTES // 1024} KB limit."}), 400
+    if not raw_bytes:
+        return jsonify({"error": "The uploaded CSV file is empty."}), 400
+
+    try:
+        csv_text = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            csv_text = raw_bytes.decode("latin-1")
+        except UnicodeDecodeError:
+            return jsonify({"error": "Could not decode CSV file. Save it as UTF-8 and try again."}), 400
+
+    categories = [dict(c) for c in get_user_categories(db, user_id)]
+    rows, row_errors, fatal_error = parse_csv_transactions(csv_text, categories, max_rows=MAX_IMPORT_ROWS)
+    if fatal_error:
+        return jsonify({"error": fatal_error}), 400
+
+    annotated = mark_duplicates(db, user_id, rows)
+    dup_count = sum(1 for r in annotated if r.get("is_duplicate"))
+
+    return jsonify(
+        {
+            "rows": annotated,
+            "row_errors": row_errors,
+            "duplicate_count": dup_count,
+        }
+    )
+
+
+@bp.route("/api/transactions/import/check-duplicates", methods=["POST"])
+@login_required
+def import_check_duplicates():
+    """Check candidate rows (e.g. client-side OCR output) against this user's DB."""
+    db = get_db()
+    user_id = g.user["id"]
+    payload = request.get_json(silent=True) or {}
+    rows = payload.get("rows")
+    if not isinstance(rows, list):
+        return jsonify({"error": "Expected a list of rows."}), 400
+    if len(rows) > MAX_IMPORT_ROWS:
+        return jsonify({"error": f"Maximum {MAX_IMPORT_ROWS} rows can be checked at once."}), 400
+
+    annotated = mark_duplicates(db, user_id, [r for r in rows if isinstance(r, dict)])
+    dup_count = sum(1 for r in annotated if r.get("is_duplicate"))
+    return jsonify({"rows": annotated, "duplicate_count": dup_count})
+
+
+@bp.route("/api/transactions/import/confirm", methods=["POST"])
+@login_required
+def import_confirm():
+    """Validate and save user-confirmed rows, skipping duplicates cleanly."""
+    db = get_db()
+    user_id = g.user["id"]
+    payload = request.get_json(silent=True) or {}
+    rows = payload.get("rows")
+    if not isinstance(rows, list):
+        return jsonify({"error": "Expected a list of rows to save."}), 400
+
+    result = save_confirmed_transactions(db, user_id, rows)
+    status_code = 200 if result["inserted"] > 0 or result["skipped_duplicates"] > 0 or not result["errors"] else 400
+    return jsonify(result), status_code

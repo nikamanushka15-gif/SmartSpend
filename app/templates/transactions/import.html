@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+{% block title %}Import &amp; Scan Transactions{% endblock %}
+
+{% block extra_head %}
+<style>
+.import-tabs {
+    display: inline-flex;
+    gap: 6px;
+    padding: 5px;
+    border-radius: 12px;
+    background: var(--bg-elevated, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+    margin-bottom: 18px;
+}
+.import-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.16s ease, color 0.16s ease;
+}
+.import-tab:hover {
+    color: var(--text-primary);
+}
+.import-tab.active {
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.9), rgba(56, 189, 248, 0.8));
+    color: #fff;
+}
+.import-panel {
+    display: none;
+}
+.import-panel.active {
+    display: block;
+}
+.dropzone {
+    border: 1.5px dashed rgba(96, 165, 250, 0.45);
+    border-radius: 14px;
+    padding: 26px 20px;
+    text-align: center;
+    background: rgba(37, 99, 235, 0.06);
+    transition: border-color 0.18s ease, background 0.18s ease;
+}
+.dropzone:hover, .dropzone.dragover {
+    border-color: var(--accent-light, #60a5fa);
+    background: rgba(37, 99, 235, 0.12);
+}
+.ocr-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+@media (max-width: 820px) {
+    .ocr-grid {
+        grid-template-columns: 1fr;
+    }
+}
+.ocr-preview-wrap {
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+    border-radius: 12px;
+    padding: 12px;
+    background: rgba(2, 6, 23, 0.45);
+    text-align: center;
+    min-height: 150px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+.ocr-preview-img {
+    max-width: 100%;
+    max-height: 300px;
+    border-radius: 8px;
+    object-fit: contain;
+}
+.progress-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.18);
+    overflow: hidden;
+}
+.progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #2563eb, #38bdf8);
+    transition: width 0.2s ease;
+}
+.review-table input.form-control,
+.review-table select.form-control {
+    padding: 6px 8px;
+    font-size: 0.84rem;
+    min-width: 110px;
+}
+.review-table input[data-field="title"] {
+    min-width: 165px;
+}
+.review-table input[data-field="amount"] {
+    min-width: 95px;
+}
+.review-table input[data-field="notes"] {
+    min-width: 130px;
+}
+.row-duplicate {
+    opacity: 0.72;
+    background: rgba(245, 158, 11, 0.06);
+}
+.ocr-raw-text {
+    width: 100%;
+    min-height: 110px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8rem;
+}
+.privacy-note {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 12px 14px;
+    border-radius: 11px;
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(52, 211, 153, 0.28);
+    color: var(--text-primary);
+    font-size: 0.88rem;
+    margin-bottom: 16px;
+}
+.privacy-note i {
+    width: 18px;
+    height: 18px;
+    color: #34d399;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+</style>
+{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('transactions.index') }}" class="btn btn-secondary btn-sm">
+    <i data-lucide="arrow-left"></i>
+    <span class="btn-label">Back to Transactions</span>
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="privacy-note">
+    <i data-lucide="shield-check"></i>
+    <div>
+        <strong>Private by design:</strong> UPI screenshots are scanned 100% inside your browser using Tesseract.js.
+        Your images are <strong>never uploaded or stored</strong> on the SmartSpend server. Nothing is saved to your account until you review and click <strong>Confirm &amp; Save Selected</strong>.
+    </div>
+</div>
+
+<div class="import-tabs" role="tablist" aria-label="Import method">
+    <button type="button" class="import-tab {{ 'active' if initial_tab == 'upi' else '' }}" role="tab" data-tab="upi" aria-selected="{{ 'true' if initial_tab == 'upi' else 'false' }}">
+        <i data-lucide="scan-line" style="width:16px;height:16px;"></i>
+        UPI Screenshot Scan
+    </button>
+    <button type="button" class="import-tab {{ 'active' if initial_tab == 'csv' else '' }}" role="tab" data-tab="csv" aria-selected="{{ 'true' if initial_tab == 'csv' else 'false' }}">
+        <i data-lucide="file-spreadsheet" style="width:16px;height:16px;"></i>
+        CSV Import
+    </button>
+</div>
+
+<div id="importAlertBox" style="margin-bottom: 16px;" aria-live="polite"></div>
+
+<!-- TAB 1: UPI Screenshot Scan (Client-side Tesseract.js) -->
+<section class="card import-panel {{ 'active' if initial_tab == 'upi' else '' }}" id="panel-upi" style="margin-bottom: 18px;">
+    <div class="ocr-grid">
+        <div>
+            <div class="dropzone" id="upiDropzone">
+                <i data-lucide="image-plus" style="width:30px;height:30px;color:var(--accent-light);margin-bottom:8px;"></i>
+                <p style="font-weight:600;margin:0 0 4px;">Select a UPI payment screenshot</p>
+                <p class="text-secondary" style="font-size:0.86rem;margin:0 0 14px;">
+                    Supports PhonePe, Google Pay, Paytm, BHIM, or bank UPI receipts (PNG, JPG, WebP).
+                </p>
+                <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+                    <i data-lucide="upload"></i> Choose Screenshot
+                    <input type="file" id="upiFileInput" accept="image/*" hidden>
+                </label>
+            </div>
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+                <button type="button" class="btn btn-primary btn-sm" id="upiScanBtn" disabled>
+                    <i data-lucide="scan-text"></i> Scan Screenshot
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="upiClearBtn" disabled>
+                    <i data-lucide="trash-2"></i> Clear Image
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="addBlankRowBtn">
+                    <i data-lucide="plus"></i> Add Manual Row
+                </button>
+            </div>
+
+            <div id="ocrProgressWrap" style="display:none;margin-top:14px;">
+                <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:6px;">
+                    <span id="ocrProgressLabel" class="text-secondary">Loading OCR engine...</span>
+                    <span id="ocrProgressPct" class="tabular">0%</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="ocrProgressFill"></div>
+                </div>
+            </div>
+
+            <p class="text-secondary" style="font-size:0.82rem;margin-top:12px;">
+                <strong>Heads up:</strong> First scan downloads Tesseract.js OCR language data (~10–15 MB) from jsDelivr CDN, so an internet connection is needed.
+                OCR accuracy varies with font, theme, and blur — always double-check the extracted amount, date, and merchant before saving.
+            </p>
+        </div>
+
+        <div>
+            <div class="ocr-preview-wrap" id="ocrPreviewWrap">
+                <span class="text-secondary" style="font-size:0.86rem;">Local browser preview (never uploaded)</span>
+            </div>
+            <details id="ocrRawDetails" style="margin-top:10px;display:none;">
+                <summary class="text-secondary" style="cursor:pointer;font-size:0.84rem;">View detected OCR text</summary>
+                <textarea id="ocrRawText" class="form-control ocr-raw-text" readonly style="margin-top:8px;"></textarea>
+            </details>
+        </div>
+    </div>
+</section>
+
+<!-- TAB 2: CSV Import -->
+<section class="card import-panel {{ 'active' if initial_tab == 'csv' else '' }}" id="panel-csv" style="margin-bottom: 18px;">
+    <div class="dropzone" id="csvDropzone">
+        <i data-lucide="file-spreadsheet" style="width:30px;height:30px;color:var(--accent-light);margin-bottom:8px;"></i>
+        <p style="font-weight:600;margin:0 0 4px;">Upload a CSV statement</p>
+        <p class="text-secondary" style="font-size:0.86rem;margin:0 0 14px;">
+            Auto-detects Date, Title/Description/Narration, Amount (or Debit/Credit), Type, Category, Payment Method, and Notes.
+            Max {{ max_import_rows }} rows / {{ max_csv_kb }} KB.
+        </p>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+                <i data-lucide="upload"></i> Choose CSV File
+                <input type="file" id="csvFileInput" accept=".csv,text/csv" hidden>
+            </label>
+            <button type="button" class="btn btn-secondary btn-sm" id="downloadSampleCsvBtn">
+                <i data-lucide="download"></i> Download Sample CSV
+            </button>
+        </div>
+    </div>
+    <p class="text-secondary" style="font-size:0.82rem;margin-top:12px;margin-bottom:0;">
+        Supported date formats: <code>YYYY-MM-DD</code>, <code>DD/MM/YYYY</code>, <code>DD-MM-YYYY</code>, <code>DD MMM YYYY</code>.
+        Duplicates matching your existing transactions (same type, date, amount, and title) or repeated inside the same file are flagged and skipped automatically.
+    </p>
+</section>
+
+<!-- Row Parse Errors (if any) -->
+<section class="card" id="parseErrorsCard" style="display:none;margin-bottom:18px;border-color:rgba(248,113,113,0.4);">
+    <h2 class="card-title" style="font-size:1rem;margin-bottom:8px;color:#fca5a5;">Skipped / Invalid Rows</h2>
+    <ul id="parseErrorsList" class="text-secondary" style="margin:0;padding-left:18px;font-size:0.86rem;"></ul>
+</section>
+
+<!-- Shared Editable Review Table -->
+<section class="card" id="reviewCard" style="display:none;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <div>
+            <h2 class="card-title" style="margin:0;">Review &amp; Edit Before Saving</h2>
+            <p class="text-secondary" id="reviewSummary" style="font-size:0.86rem;margin:4px 0 0;"></p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="recheckDupBtn">
+                <i data-lucide="refresh-cw"></i> Re-check Duplicates
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="clearRowsBtn">Clear List</button>
+            <button type="button" class="btn btn-primary btn-sm" id="confirmSaveBtn">
+                <i data-lucide="check-circle-2"></i> Confirm &amp; Save Selected
+            </button>
+        </div>
+    </div>
+
+    <div class="table-wrap">
+        <table class="data-table review-table">
+            <thead>
+                <tr>
+                    <th style="width:36px;">
+                        <input type="checkbox" id="selectAllRows" aria-label="Select all non-duplicate rows">
+                    </th>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Title</th>
+                    <th>Amount ({{ currency_symbol }})</th>
+                    <th>Category / Source</th>
+                    <th>Payment</th>
+                    <th>Notes</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="reviewTableBody"></tbody>
+        </table>
+    </div>
+</section>
+
+<script id="importBootstrapData" type="application/json">
+{{ {
+    "expenseCategories": expense_categories,
+    "incomeSources": income_sources,
+    "paymentMethods": payment_methods,
+    "todayIso": today_iso,
+    "currencySymbol": currency_symbol,
+    "parseCsvUrl": url_for("transactions.import_parse_csv"),
+    "checkDupUrl": url_for("transactions.import_check_duplicates"),
+    "confirmUrl": url_for("transactions.import_confirm"),
+    "transactionsUrl": url_for("transactions.index")
+} | tojson }}
+</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/import_scan.js', v=static_version) }}" defer></script>
+{% endblock %}

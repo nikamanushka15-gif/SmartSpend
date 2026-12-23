@@ -41,6 +41,7 @@ def _compute_static_version(app: Flask) -> str:
         "js/splits.js",
         "js/assistant.js",
         "js/shopping.js",
+        "js/import_scan.js",
     ):
         full = os.path.join(static_dir, rel)
         try:

@@ -2,6 +2,10 @@
 {% block title %}Expenses{% endblock %}
 
 {% block topbar_actions %}
+<a href="{{ url_for('transactions.import_page') }}" class="btn btn-secondary btn-sm">
+    <i data-lucide="scan-line"></i>
+    <span class="btn-label">Import / Scan</span>
+</a>
 <button type="button" class="btn btn-secondary btn-sm" data-open-modal="categoryModal">
     <i data-lucide="tag"></i>
     <span class="btn-label">New Category</span>
