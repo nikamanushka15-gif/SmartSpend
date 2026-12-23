@@ -2593,9 +2593,28 @@ table.data-table tbody tr:hover {
 
 .shopping-search-row {
     display: grid;
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: 1fr auto auto auto;
     gap: 10px;
     align-items: center;
+}
+
+.voice-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.voice-lang-select {
+    width: auto;
+    min-width: 118px;
+    padding: 9px 10px;
+    font-size: 12.5px;
+}
+
+.btn-voice-listening {
+    border-color: var(--negative);
+    color: var(--negative);
+    background: var(--negative-soft);
 }
 
 .shopping-chips {
@@ -2712,6 +2731,12 @@ table.data-table tbody tr:hover {
 @media (max-width: 720px) {
     .shopping-search-row {
         grid-template-columns: 1fr;
+    }
+    .voice-controls {
+        width: 100%;
+    }
+    .voice-lang-select {
+        flex: 1;
     }
     .shopping-loc-grid {
         grid-template-columns: 1fr;

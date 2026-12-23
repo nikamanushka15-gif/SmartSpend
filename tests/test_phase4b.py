@@ -443,3 +443,21 @@ def test_grocery_and_vegetable_overpass_tags_and_empty_google_maps_link(client, 
     assert '"Search on Google Maps"' in js
     assert '"Verified"' not in js
     assert '"SerpApi Verified"' not in js
+
+
+def test_shopping_voice_search_ui_languages_and_handlers(client, auth_helpers):
+    auth_helpers["register"](email="voice@example.com")
+    html = client.get("/shopping").data.decode("utf-8")
+    assert 'id="voiceSearchBtn"' in html
+    assert 'id="voiceLang"' in html
+    assert 'id="voiceStatus"' in html
+    for code in ("en-IN", "mr-IN", "hi-IN"):
+        assert f'value="{code}"' in html
+
+    js = client.get("/static/js/shopping.js").data.decode("utf-8")
+    assert "webkitSpeechRecognition" in js
+    assert "not-allowed" in js
+    assert "no-speech" in js
+    assert "Recognised" in js
+    assert "not supported in this browser" in js
+    assert "7000" in js  # silence timeout safety net

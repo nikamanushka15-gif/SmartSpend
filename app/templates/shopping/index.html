@@ -33,6 +33,17 @@
             placeholder="Search coffee, groceries, notebooks, shoes, electronics..."
             aria-label="Product or store search"
         >
+        <div class="voice-controls">
+            <select id="voiceLang" class="form-control voice-lang-select" aria-label="Voice search language">
+                <option value="en-IN" selected>EN (India)</option>
+                <option value="mr-IN">मराठी (mr-IN)</option>
+                <option value="hi-IN">हिन्दी (hi-IN)</option>
+            </select>
+            <button type="button" class="btn btn-secondary" id="voiceSearchBtn" aria-label="Start voice search" aria-pressed="false" title="Search by voice (Web Speech API)">
+                <i data-lucide="mic"></i>
+                <span id="voiceSearchLabel">Voice</span>
+            </button>
+        </div>
         <button type="button" class="btn btn-secondary" id="locateBtn">
             <i data-lucide="crosshair"></i>
             <span>Use My Location</span>
@@ -42,6 +53,8 @@
             <span>Compare Online</span>
         </button>
     </div>
+
+    <div id="voiceStatus" class="shopping-status" role="status" aria-live="polite"></div>
 
     <div class="shopping-chips">
         {% for q in suggested_queries %}

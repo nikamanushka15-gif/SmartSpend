@@ -474,6 +474,146 @@
         });
     });
 
+    // Voice Search (Web Speech API: en-IN, mr-IN, hi-IN)
+    const voiceBtn = document.getElementById("voiceSearchBtn");
+    const voiceLabel = document.getElementById("voiceSearchLabel");
+    const voiceLangEl = document.getElementById("voiceLang");
+    const voiceStatus = document.getElementById("voiceStatus");
+    const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (voiceBtn && voiceStatus) {
+        if (!SpeechRecognitionAPI) {
+            voiceBtn.addEventListener("click", () => {
+                setStatus(
+                    voiceStatus,
+                    "Voice search is not supported in this browser. Try Chrome or Edge, or type your search instead.",
+                    "warning"
+                );
+            });
+            voiceBtn.setAttribute("title", "Voice search not supported in this browser");
+        } else {
+            let recognition = null;
+            let listening = false;
+            let gotResult = false;
+            let silenceTimer = null;
+
+            function setListeningState(active) {
+                listening = active;
+                voiceBtn.setAttribute("aria-pressed", active ? "true" : "false");
+                voiceBtn.classList.toggle("btn-voice-listening", active);
+                if (voiceLabel) voiceLabel.textContent = active ? "Listening..." : "Voice";
+            }
+
+            function clearSilenceTimer() {
+                if (silenceTimer) {
+                    clearTimeout(silenceTimer);
+                    silenceTimer = null;
+                }
+            }
+
+            function triggerSearchFromVoice(transcript, lang) {
+                const cleaned = transcript.replace(/[।.,!?]+$/g, "").trim().slice(0, 80);
+                if (!cleaned) {
+                    setStatus(voiceStatus, "No speech detected. Please tap Voice and speak clearly.", "warning");
+                    return;
+                }
+                queryEl.value = cleaned;
+
+                const hasCoords = Boolean(latEl.value && lonEl.value);
+                const canOnline = Boolean(window.SMARTSPEND_SERPAPI_CONNECTED);
+
+                if (hasCoords || canOnline) {
+                    setStatus(voiceStatus, `Recognised (${lang}): "${cleaned}" — searching...`, "success");
+                    if (hasCoords) runNearbySearch();
+                    if (canOnline) runOnlineSearch();
+                } else {
+                    setStatus(
+                        voiceStatus,
+                        `Recognised (${lang}): "${cleaned}". Click "Use My Location" or "Compare Online" to search.`,
+                        "success"
+                    );
+                }
+            }
+
+            voiceBtn.addEventListener("click", () => {
+                if (listening && recognition) {
+                    clearSilenceTimer();
+                    recognition.stop();
+                    return;
+                }
+
+                const lang = voiceLangEl ? voiceLangEl.value : "en-IN";
+                gotResult = false;
+                recognition = new SpeechRecognitionAPI();
+                recognition.lang = lang;
+                recognition.interimResults = false;
+                recognition.maxAlternatives = 1;
+                recognition.continuous = false;
+
+                recognition.onstart = () => {
+                    setListeningState(true);
+                    setStatus(voiceStatus, `Listening (${lang})... speak a product or shop name.`, "info");
+                    clearSilenceTimer();
+                    silenceTimer = setTimeout(() => {
+                        if (listening && !gotResult && recognition) {
+                            recognition.stop();
+                            setStatus(voiceStatus, "No speech detected (timed out). Tap Voice and try again.", "warning");
+                        }
+                    }, 7000);
+                };
+
+                recognition.onresult = (event) => {
+                    gotResult = true;
+                    clearSilenceTimer();
+                    const res = event.results && event.results[0] && event.results[0][0];
+                    const transcript = res && res.transcript ? res.transcript : "";
+                    triggerSearchFromVoice(transcript, lang);
+                };
+
+                recognition.onerror = (event) => {
+                    clearSilenceTimer();
+                    const code = event && event.error ? event.error : "unknown";
+                    if (code === "not-allowed" || code === "service-not-allowed") {
+                        gotResult = true;
+                        setStatus(
+                            voiceStatus,
+                            "Microphone permission was denied. Allow microphone access in your browser settings and try again.",
+                            "error"
+                        );
+                    } else if (code === "no-speech") {
+                        gotResult = true;
+                        setStatus(voiceStatus, "No speech detected. Please tap Voice and speak clearly.", "warning");
+                    } else if (code === "audio-capture") {
+                        gotResult = true;
+                        setStatus(voiceStatus, "No microphone was found on this device.", "error");
+                    } else if (code === "network") {
+                        gotResult = true;
+                        setStatus(voiceStatus, "Voice recognition network error. Check your connection and try again.", "error");
+                    } else if (code !== "aborted") {
+                        gotResult = true;
+                        setStatus(voiceStatus, "Could not capture voice input. Please try again or type your search.", "warning");
+                    }
+                };
+
+                recognition.onend = () => {
+                    clearSilenceTimer();
+                    setListeningState(false);
+                    if (!gotResult) {
+                        setStatus(voiceStatus, "No speech detected. Please tap Voice and try again.", "warning");
+                    }
+                };
+
+                try {
+                    recognition.start();
+                } catch (_err) {
+                    clearSilenceTimer();
+                    setListeningState(false);
+                    setStatus(voiceStatus, "Could not start voice search. Please try again.", "error");
+                }
+            });
+        }
+    }
+
     // Show clean default map centered on India until user approves location
     initMap(20.5937, 78.9629);
     if (map) map.setZoom(4);
