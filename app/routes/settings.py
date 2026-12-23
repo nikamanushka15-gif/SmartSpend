@@ -9,9 +9,11 @@ from app.security import login_required, validate_email, validate_password
 from app.services.email_service import get_email_provider, is_email_configured
 from app.services.whatsapp import (
     confirm_phone_verification,
+    create_whatsapp_link_code,
     disconnect_whatsapp,
     get_recent_deliveries,
     get_whatsapp_preferences,
+    is_connect_link_configured,
     is_webhook_configured,
     is_whatsapp_configured,
     send_daily_summary_for_user,
@@ -28,8 +30,25 @@ def index():
     db = get_db()
     user_id = g.user["id"]
     wa_connected = is_whatsapp_configured(current_app.config)
+    wa_prefs = get_whatsapp_preferences(db, user_id)
     smtp_connected = is_email_configured(current_app.config)
     email_provider = get_email_provider(current_app.config)
+
+    # Clear pending wa.me banner from session once expired or once user completes linking
+    wa_connect_link = session.get("wa_connect_link")
+    if wa_connect_link:
+        from datetime import datetime, timezone
+
+        try:
+            exp = datetime.fromisoformat(str(wa_connect_link.get("expires_at", "")))
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            is_expired = exp <= datetime.now(timezone.utc)
+        except ValueError:
+            is_expired = True
+        if is_expired or (wa_prefs["is_verified"] and wa_prefs["opted_in"]):
+            session.pop("wa_connect_link", None)
+            wa_connect_link = None
 
     return render_template(
         "settings/index.html",
@@ -41,9 +60,11 @@ def index():
         themes=THEMES,
         user_settings=g.user_settings,
         wa_connected=wa_connected,
+        wa_business_configured=is_connect_link_configured(current_app.config),
+        wa_connect_link=wa_connect_link,
         wa_webhook_connected=is_webhook_configured(current_app.config),
         wa_api_version=current_app.config.get("WHATSAPP_API_VERSION", "v27.0"),
-        wa_prefs=get_whatsapp_preferences(db, user_id),
+        wa_prefs=wa_prefs,
         wa_deliveries=get_recent_deliveries(db, user_id, limit=10),
         smtp_connected=smtp_connected,
         email_provider=email_provider,
@@ -235,9 +256,33 @@ def whatsapp_send_daily_summary():
     return redirect(url_for("settings.index") + "#whatsapp-section")
 
 
+@bp.route("/settings/whatsapp/connect-link", methods=["POST"])
+@login_required
+def whatsapp_connect_link():
+    result = create_whatsapp_link_code(get_db(), g.user["id"], current_app.config)
+    if result["ok"]:
+        session["wa_connect_link"] = {
+            "code": result["code"],
+            "prefill_text": result["prefill_text"],
+            "wa_me_url": result["wa_me_url"],
+            "expires_minutes": result["expires_minutes"],
+            "expires_at": result["expires_at"],
+        }
+        flash(
+            f"One-time link code generated (expires in {result['expires_minutes']} minutes). "
+            "Tap Open WhatsApp and send the pre-filled message to link and opt in.",
+            "success",
+        )
+    else:
+        session.pop("wa_connect_link", None)
+        flash(result["error"], "warning" if result.get("status") == "not_connected" else "error")
+    return redirect(url_for("settings.index") + "#whatsapp-section")
+
+
 @bp.route("/settings/whatsapp/disconnect", methods=["POST"])
 @login_required
 def whatsapp_disconnect():
+    session.pop("wa_connect_link", None)
     disconnect_whatsapp(get_db(), g.user["id"])
     flash("WhatsApp number disconnected and all alerts disabled.", "info")
     return redirect(url_for("settings.index") + "#whatsapp-section")

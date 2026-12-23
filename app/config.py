@@ -74,6 +74,9 @@ class Config:
     # Phase 4C — Meta WhatsApp Cloud API (backend-only; never exposed to frontend)
     WHATSAPP_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "").strip()
     WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+    # Business WhatsApp phone number in E.164 digits (e.g. 919876543210) for wa.me Connect button
+    WHATSAPP_BUSINESS_NUMBER = os.getenv("WHATSAPP_BUSINESS_NUMBER", "").strip()
+    WHATSAPP_LINK_CODE_EXPIRY_MINUTES = int(os.getenv("WHATSAPP_LINK_CODE_EXPIRY_MINUTES", "10"))
     WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v27.0").strip() or "v27.0"
     WHATSAPP_TIMEOUT_SECONDS = int(os.getenv("WHATSAPP_TIMEOUT_SECONDS", "10"))
     WHATSAPP_TEMPLATE_LANG = os.getenv("WHATSAPP_TEMPLATE_LANG", "en_US").strip() or "en_US"
@@ -130,12 +133,24 @@ class ProductionConfig(Config):
 
 
 class TestingConfig(Config):
-    """Testing configuration using an isolated database path passed at runtime."""
+    """Hermetic testing configuration (never inherits live DB or external API keys from .env)."""
 
     TESTING = True
     DEBUG = False
     CSRF_ENABLED = True
+    DATABASE_URL = ""
     SECRET_KEY = "test-secret-key-for-automated-tests-only"
+    GEMINI_API_KEY = ""
+    SERPAPI_API_KEY = ""
+    WHATSAPP_ACCESS_TOKEN = ""
+    WHATSAPP_PHONE_NUMBER_ID = ""
+    WHATSAPP_BUSINESS_NUMBER = ""
+    WHATSAPP_VERIFY_TOKEN = ""
+    WHATSAPP_APP_SECRET = ""
+    BREVO_API_KEY = ""
+    BREVO_SENDER_EMAIL = ""
+    SMTP_HOST = ""
+    SMTP_FROM_EMAIL = ""
 
 
 CONFIG_BY_NAME = {

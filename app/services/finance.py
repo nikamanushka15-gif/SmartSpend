@@ -167,7 +167,7 @@ def get_monthly_series(db: sqlite3.Connection, user_id: int, months: int = 6, re
             COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expenses
         FROM transactions
         WHERE user_id = ? AND tx_date >= ? AND tx_date < ?
-        GROUP BY ym
+        GROUP BY substr(tx_date, 1, 7)
         """,
         (user_id, start_date, end_date),
     ).fetchall()
@@ -211,7 +211,7 @@ def get_expense_category_breakdown(
             """
             SELECT
                 t.category_name AS name,
-                COALESCE(c.color, '#94a3b8') AS color,
+                COALESCE(MAX(c.color), '#94a3b8') AS color,
                 SUM(t.amount) AS total,
                 COUNT(*) AS count
             FROM transactions t
@@ -228,7 +228,7 @@ def get_expense_category_breakdown(
             """
             SELECT
                 t.category_name AS name,
-                COALESCE(c.color, '#94a3b8') AS color,
+                COALESCE(MAX(c.color), '#94a3b8') AS color,
                 SUM(t.amount) AS total,
                 COUNT(*) AS count
             FROM transactions t

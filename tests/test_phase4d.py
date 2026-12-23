@@ -396,3 +396,161 @@ def test_notifications_page_shows_real_whatsapp_status_and_user_isolation(client
     html_b_optout = client.get("/notifications").data.decode("utf-8")
     assert "Opted out" in html_b_optout
     assert "6789" in html_b_optout
+
+
+def test_connect_whatsapp_wa_me_link_one_time_expiry_stop_and_disconnect(client, app, auth_helpers):
+    import hashlib
+    import re
+    from datetime import datetime, timedelta, timezone
+
+    _configure_webhook(app, include_cloud_creds=True)
+    app.config["WHATSAPP_BUSINESS_NUMBER"] = ""
+    auth_helpers["register"](email="connect@example.com")
+    csrf = auth_helpers["get_csrf"]("/settings")
+
+    # 1. Missing business number -> honest not_connected, no fake wa.me URL
+    r_missing = client.post("/settings/whatsapp/connect-link", data={"csrf_token": csrf}, follow_redirects=True)
+    assert b"Not connected" in r_missing.data
+    assert b"wa.me/" not in r_missing.data
+
+    # 2. Configure business number & generate one-time wa.me link
+    app.config["WHATSAPP_BUSINESS_NUMBER"] = "+91 90000 12345"
+    r_gen = client.post("/settings/whatsapp/connect-link", data={"csrf_token": csrf}, follow_redirects=True)
+    html = r_gen.data.decode("utf-8")
+    assert "Open WhatsApp" in html
+    m = re.search(r'href="(https://wa\.me/919000012345\?text=LINK%20(SS-[0-9A-F]{12}))"', html)
+    assert m is not None
+    code = m.group(2)
+
+    # DB stores ONLY SHA-256 hash; account is NOT linked before user sends message
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE email = 'connect@example.com'").fetchone()["id"]
+        row = db.execute("SELECT code_hash, used_at FROM whatsapp_link_codes WHERE user_id = ?", (uid,)).fetchone()
+        assert row["code_hash"] == hashlib.sha256(code.encode("utf-8")).hexdigest()
+        assert row["used_at"] is None
+        prefs = get_whatsapp_preferences(db, uid)
+        assert prefs["is_verified"] is False
+        assert prefs["opted_in"] is False
+
+    # 3. Invalid code does NOT link
+    bad_raw = _incoming_payload("919876500001", "wamid.badcode", "LINK SS-000000000000")
+    with patch("app.services.whatsapp.requests.post", return_value=_meta_ok()):
+        r_bad = client.post(
+            "/webhooks/whatsapp",
+            data=bad_raw,
+            content_type="application/json",
+            headers={"X-Hub-Signature-256": _sign(bad_raw)},
+        )
+        assert r_bad.get_json()["results"][0]["status"] == "invalid_link_code"
+
+    # 4. Valid code sent from user's WhatsApp links & opts in that exact account
+    ok_raw = _incoming_payload("919876500001", "wamid.linkok", f"link {code.lower()}")
+    with patch("app.services.whatsapp.requests.post", return_value=_meta_ok("wamid.link_r")) as mock_post:
+        r_ok = client.post(
+            "/webhooks/whatsapp",
+            data=ok_raw,
+            content_type="application/json",
+            headers={"X-Hub-Signature-256": _sign(ok_raw)},
+        )
+        assert r_ok.status_code == 200
+        assert r_ok.get_json()["results"][0]["status"] == "linked"
+        assert "linked and opted in" in mock_post.call_args.kwargs["json"]["text"]["body"].lower()
+
+    with app.app_context():
+        prefs = get_whatsapp_preferences(get_db(), uid)
+        assert prefs["phone_number"] == "919876500001"
+        assert prefs["is_verified"] is True
+        assert prefs["opted_in"] is True
+
+    # 5. Reusing the SAME code fails (one-time only!) and cannot hijack the account
+    reuse_raw = _incoming_payload("919999988888", "wamid.reuse", f"LINK {code}")
+    with patch("app.services.whatsapp.requests.post", return_value=_meta_ok()):
+        r_reuse = client.post(
+            "/webhooks/whatsapp",
+            data=reuse_raw,
+            content_type="application/json",
+            headers={"X-Hub-Signature-256": _sign(reuse_raw)},
+        )
+        assert r_reuse.get_json()["results"][0]["status"] == "invalid_link_code"
+    with app.app_context():
+        assert get_whatsapp_preferences(get_db(), uid)["phone_number"] == "919876500001"
+
+    # 6. STOP still opts out cleanly
+    stop_raw = _incoming_payload("919876500001", "wamid.stop_after_link", "STOP")
+    with patch("app.services.whatsapp.requests.post", return_value=_meta_ok()):
+        r_stop = client.post(
+            "/webhooks/whatsapp",
+            data=stop_raw,
+            content_type="application/json",
+            headers={"X-Hub-Signature-256": _sign(stop_raw)},
+        )
+        assert r_stop.get_json()["results"][0]["status"] == "opted_out"
+    with app.app_context():
+        assert get_whatsapp_preferences(get_db(), uid)["opted_in"] is False
+
+    # 7. Expired code rejected & Disconnect invalidates pending unused codes
+    r_gen2 = client.post("/settings/whatsapp/connect-link", data={"csrf_token": csrf}, follow_redirects=True)
+    code2 = re.search(r"LINK%20(SS-[0-9A-F]{12})", r_gen2.data.decode("utf-8")).group(1)
+    with app.app_context():
+        db = get_db()
+        past = (datetime.now(timezone.utc) - timedelta(minutes=11)).isoformat()
+        db.execute("UPDATE whatsapp_link_codes SET expires_at = ? WHERE code_hash = ?", (past, hashlib.sha256(code2.encode()).hexdigest()))
+        db.commit()
+    exp_raw = _incoming_payload("919876500001", "wamid.exp", f"LINK {code2}")
+    with patch("app.services.whatsapp.requests.post", return_value=_meta_ok()):
+        r_exp = client.post(
+            "/webhooks/whatsapp",
+            data=exp_raw,
+            content_type="application/json",
+            headers={"X-Hub-Signature-256": _sign(exp_raw)},
+        )
+        assert r_exp.get_json()["results"][0]["status"] == "invalid_link_code"
+
+    r_gen3 = client.post("/settings/whatsapp/connect-link", data={"csrf_token": csrf}, follow_redirects=True)
+    code3 = re.search(r"LINK%20(SS-[0-9A-F]{12})", r_gen3.data.decode("utf-8")).group(1)
+    client.post("/settings/whatsapp/disconnect", data={"csrf_token": csrf}, follow_redirects=True)
+    disc_raw = _incoming_payload("919876500001", "wamid.afterdisc", f"LINK {code3}")
+    with patch("app.services.whatsapp.requests.post", return_value=_meta_ok()):
+        r_disc = client.post(
+            "/webhooks/whatsapp",
+            data=disc_raw,
+            content_type="application/json",
+            headers={"X-Hub-Signature-256": _sign(disc_raw)},
+        )
+        assert r_disc.get_json()["results"][0]["status"] == "invalid_link_code"
+
+
+def test_connect_whatsapp_relinking_phone_clears_old_account(client, app, auth_helpers):
+    import re
+
+    _configure_webhook(app, include_cloud_creds=True)
+    app.config["WHATSAPP_BUSINESS_NUMBER"] = "919000012345"
+
+    # User A links phone
+    auth_helpers["register"](email="old_owner@example.com")
+    csrf_a = auth_helpers["get_csrf"]("/settings")
+    html_a = client.post("/settings/whatsapp/connect-link", data={"csrf_token": csrf_a}, follow_redirects=True).data.decode()
+    code_a = re.search(r"LINK%20(SS-[0-9A-F]{12})", html_a).group(1)
+    raw_a = _incoming_payload("919777700001", "wamid.la", f"LINK {code_a}")
+    with patch("app.services.whatsapp.requests.post", return_value=_meta_ok()):
+        client.post("/webhooks/whatsapp", data=raw_a, content_type="application/json", headers={"X-Hub-Signature-256": _sign(raw_a)})
+    client.post("/logout", data={"csrf_token": csrf_a})
+
+    # User B proves ownership of same phone via new one-time code -> User A is unlinked!
+    auth_helpers["register"](email="new_owner@example.com")
+    csrf_b = auth_helpers["get_csrf"]("/settings")
+    html_b = client.post("/settings/whatsapp/connect-link", data={"csrf_token": csrf_b}, follow_redirects=True).data.decode()
+    code_b = re.search(r"LINK%20(SS-[0-9A-F]{12})", html_b).group(1)
+    raw_b = _incoming_payload("919777700001", "wamid.lb", f"LINK {code_b}")
+    with patch("app.services.whatsapp.requests.post", return_value=_meta_ok()):
+        client.post("/webhooks/whatsapp", data=raw_b, content_type="application/json", headers={"X-Hub-Signature-256": _sign(raw_b)})
+
+    with app.app_context():
+        db = get_db()
+        uid_a = db.execute("SELECT id FROM users WHERE email = 'old_owner@example.com'").fetchone()["id"]
+        uid_b = db.execute("SELECT id FROM users WHERE email = 'new_owner@example.com'").fetchone()["id"]
+        assert get_whatsapp_preferences(db, uid_a)["phone_number"] == ""
+        assert get_whatsapp_preferences(db, uid_a)["opted_in"] is False
+        assert get_whatsapp_preferences(db, uid_b)["phone_number"] == "919777700001"
+        assert get_whatsapp_preferences(db, uid_b)["opted_in"] is True

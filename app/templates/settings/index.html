@@ -234,6 +234,44 @@
         </span>
     </div>
 
+    <!-- One-tap Connect WhatsApp (wa.me with pre-filled one-time code) -->
+    <div class="card" style="box-shadow: none; background: var(--bg-surface-2, rgba(255,255,255,0.02)); margin-bottom: 16px;">
+        <div style="display:flex; gap:14px; justify-content:space-between; align-items:flex-start; flex-wrap:wrap;">
+            <div style="max-width: 640px;">
+                <h3 class="card-title" style="font-size: 15px; margin-bottom: 4px;">Quick Connect via WhatsApp</h3>
+                <p class="text-secondary" style="font-size: 13px;">
+                    Generates a one-time code (expires in 10 minutes, works once) and opens a pre-filled WhatsApp message.
+                    Your account is linked and opted in <strong>only after you send that message</strong>.
+                </p>
+                {% if not wa_business_configured %}
+                <p class="text-muted" style="font-size: 12px; margin-top: 6px;">
+                    Set <code>WHATSAPP_BUSINESS_NUMBER</code> (with country code) in <code>.env</code> to enable this button.
+                </p>
+                {% endif %}
+            </div>
+            <form method="POST" action="{{ url_for('settings.whatsapp_connect_link') }}" style="margin:0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-primary" {% if not wa_business_configured %}disabled aria-disabled="true"{% endif %}>
+                    <i data-lucide="message-circle"></i> Connect WhatsApp
+                </button>
+            </form>
+        </div>
+
+        {% if wa_connect_link %}
+        <div class="alert alert-success" style="margin-top: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <strong>One-time message ready:</strong> <code>{{ wa_connect_link.prefill_text }}</code>
+                <div style="font-size: 12px; opacity: 0.9; margin-top: 2px;">
+                    Expires in {{ wa_connect_link.expires_minutes }} minutes · works once · not linked until sent.
+                </div>
+            </div>
+            <a href="{{ wa_connect_link.wa_me_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+                <i data-lucide="external-link"></i> Open WhatsApp
+            </a>
+        </div>
+        {% endif %}
+    </div>
+
     <div class="settings-grid" style="margin-top: 0;">
         <!-- Step 1: Link & Verify Phone -->
         <div class="card" style="box-shadow: none; background: var(--bg-surface-2, rgba(255,255,255,0.02));">

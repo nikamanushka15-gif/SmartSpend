@@ -1,15 +1,19 @@
 """Tests for Render deployment prep: Postgres adapter, production config, and Brevo HTTPS email."""
 
+import ast
+import os
 from pathlib import Path
 import re
 import sys
 import types
 from unittest.mock import MagicMock, patch
 
+import pytest
 import requests
 
 from app.config import ProductionConfig
 from app.db import (
+    _TABLES_WITH_ID,
     get_db,
     is_postgres_url,
     normalize_database_url,
@@ -193,3 +197,124 @@ def test_get_db_selects_postgres_when_database_url_set(app):
                 "postgresql://user:pass@render-host:5432/smartspend",
                 row_factory=fake_rows.dict_row,
             )
+
+
+def test_category_breakdown_and_analytics_strict_group_by_parity(client, app, auth_helpers):
+    """Ensure GROUP BY queries aggregate c.color cleanly and merge same-name categories."""
+    from datetime import date
+    from app.services.analytics import get_analytics_payload
+    from app.services.finance import get_expense_category_breakdown, get_monthly_series
+
+    today = date.today().isoformat()
+    auth_helpers["register"](email="grp@example.com")
+
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE email = 'grp@example.com'").fetchone()["id"]
+        # Create two custom categories or simulate deleted old category + new same-name category
+        db.execute(
+            "INSERT INTO categories (user_id, name, kind, color, is_default) VALUES (?, 'Snacks', 'expense', '#ff0000', 0)",
+            (uid,),
+        )
+        cat_id = db.execute(
+            "SELECT id FROM categories WHERE user_id = ? AND name = 'Snacks'", (uid,)
+        ).fetchone()["id"]
+        db.execute(
+            """
+            INSERT INTO transactions (user_id, category_id, type, title, amount, category_name, tx_date, payment_method)
+            VALUES (?, ?, 'expense', 'Chips', 120, 'Snacks', ?, 'UPI')
+            """,
+            (uid, cat_id, today),
+        )
+        # Historical row whose category_id is NULL (deleted earlier) with same category_name
+        db.execute(
+            """
+            INSERT INTO transactions (user_id, category_id, type, title, amount, category_name, tx_date, payment_method)
+            VALUES (?, NULL, 'expense', 'Old Chips', 80, 'Snacks', ?, 'Cash')
+            """,
+            (uid, today),
+        )
+        db.commit()
+
+        for scope in ("month", "all"):
+            rows = get_expense_category_breakdown(db, uid, scope=scope)
+            assert len(rows) == 1
+            assert rows[0]["name"] == "Snacks"
+            assert rows[0]["total"] == 200.0
+            assert rows[0]["count"] == 2
+            assert rows[0]["color"] == "#ff0000"
+
+        series = get_monthly_series(db, uid, months=3)
+        assert series["has_data"] is True
+        assert series["expenses"][-1] == 200.0
+
+        analytics = get_analytics_payload(db, uid, date_from=today, date_to=today)
+        assert len(analytics["categories"]) == 1
+        assert analytics["categories"][0]["total"] == 200.0
+        assert analytics["categories"][0]["color"] == "#ff0000"
+
+
+def test_all_app_sql_queries_free_of_postgres_incompatibilities():
+    """Static guard ensuring no SQLite-only SQL functions or unaggregated c.color GROUP BYs creep back."""
+    banned = re.compile(
+        r"\b(ifnull|iif|group_concat|julianday|strftime|insert\s+or\s+replace|replace\s+into|"
+        r"last_insert_rowid|collate\s+nocase|glob)\b",
+        re.IGNORECASE,
+    )
+    app_dir = Path(__file__).resolve().parent.parent / "app"
+    for py_file in sorted(app_dir.rglob("*.py")):
+        if py_file.name == "db.py":
+            continue
+        source = py_file.read_text(encoding="utf-8")
+        tree = ast.parse(source, str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                sql = node.value
+                upper = sql.upper()
+                if not any(k in upper for k in ("SELECT ", "INSERT ", "UPDATE ", "DELETE ")):
+                    continue
+                assert not banned.search(sql), f"SQLite-only token in {py_file}:{node.lineno}: {sql[:120]}"
+                if "GROUP BY" in upper and "C.COLOR" in upper:
+                    assert "MAX(C.COLOR)" in upper or "MIN(C.COLOR)" in upper, (
+                        f"Ungrouped c.color in {py_file}:{node.lineno}"
+                    )
+                if "GROUP BY YM" in upper:
+                    raise AssertionError(f"Alias GROUP BY ym in {py_file}:{node.lineno}")
+
+    # Every table where .lastrowid is read must be in _TABLES_WITH_ID for Postgres RETURNING id
+    assert {"users", "expense_groups", "split_expenses", "recurring_occurrences", "transactions", "whatsapp_delivery_log"}.issubset(
+        _TABLES_WITH_ID
+    )
+    for tbl in _TABLES_WITH_ID:
+        pg = translate_sqlite_to_postgres(f"INSERT INTO {tbl} (col) VALUES (?)")
+        assert pg.endswith("RETURNING id"), f"Missing RETURNING id for {tbl}: {pg}"
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not configured")
+def test_live_postgres_dashboard_and_analytics_queries():
+    """Runs against TEST_DATABASE_URL ONLY (never DATABASE_URL) when configured."""
+    from datetime import date
+    from app import create_app
+    from app.services.analytics import get_analytics_payload
+    from app.services.finance import get_expense_category_breakdown, get_monthly_series
+
+    test_pg_url = os.environ["TEST_DATABASE_URL"]
+    pg_app = create_app("testing", {"DATABASE_URL": test_pg_url, "CSRF_ENABLED": False})
+    today = date.today().isoformat()
+    with pg_app.app_context():
+        db = get_db()
+        assert getattr(db, "is_postgres", False) is True
+        uid = db.execute("SELECT id FROM users WHERE email = ?", ("pg_test@example.com",)).fetchone()
+        if uid is None:
+            cur = db.execute(
+                "INSERT INTO users (full_name, email, password_hash) VALUES (?, ?, ?)",
+                ("PG Test", "pg_test@example.com", "hash"),
+            )
+            user_id = cur.lastrowid
+            db.commit()
+        else:
+            user_id = uid["id"]
+        get_expense_category_breakdown(db, user_id, scope="month")
+        get_expense_category_breakdown(db, user_id, scope="all")
+        get_monthly_series(db, user_id, months=6)
+        get_analytics_payload(db, user_id, date_from=today, date_to=today)

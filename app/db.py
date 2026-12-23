@@ -482,6 +482,24 @@ MIGRATIONS: list[tuple[int, str, str]] = [
             ON whatsapp_delivery_log (user_id, created_at DESC, id DESC);
         """,
     ),
+    (
+        7,
+        "phase4e_whatsapp_link_codes",
+        """
+        CREATE TABLE IF NOT EXISTS whatsapp_link_codes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            code_hash TEXT NOT NULL UNIQUE,
+            expires_at TEXT NOT NULL,
+            used_at TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_wa_link_codes_user
+            ON whatsapp_link_codes (user_id, created_at DESC);
+        """,
+    ),
 ]
 
 
@@ -562,6 +580,7 @@ def run_migrations(db) -> list[str]:
             (4, "phase3a_recurring_and_splits"),
             (5, "phase4c_whatsapp_and_password_reset"),
             (6, "phase4d_whatsapp_chat_webhook"),
+            (7, "phase4e_whatsapp_link_codes"),
         ]
         newly_applied: list[str] = []
         for ver, name in versions:

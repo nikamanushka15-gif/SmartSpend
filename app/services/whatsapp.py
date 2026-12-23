@@ -11,6 +11,7 @@ import secrets
 import sqlite3
 import threading
 import time
+from urllib.parse import quote
 
 import requests
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -524,7 +525,154 @@ def disconnect_whatsapp(db: sqlite3.Connection, user_id: int) -> None:
         """,
         (user_id,),
     )
+    db.execute(
+        """
+        UPDATE whatsapp_link_codes
+        SET used_at = datetime('now')
+        WHERE user_id = ? AND used_at IS NULL
+        """,
+        (user_id,),
+    )
     db.commit()
+
+
+LINK_CODE_PATTERN = re.compile(r"^LINK\s+(SS-[0-9A-F]{12})$", re.IGNORECASE)
+
+
+def _hash_link_code(code: str) -> str:
+    return hashlib.sha256(code.strip().upper().encode("utf-8")).hexdigest()
+
+
+def is_connect_link_configured(config: dict) -> bool:
+    """Return True when a valid WHATSAPP_BUSINESS_NUMBER is configured for wa.me links."""
+    digits, err = normalize_phone_number(str(config.get("WHATSAPP_BUSINESS_NUMBER") or ""))
+    return bool(digits and not err)
+
+
+def create_whatsapp_link_code(db: sqlite3.Connection, user_id: int, config: dict) -> dict:
+    """
+    Generate a cryptographically random, one-time, expiring link code and wa.me URL
+    for user-initiated WhatsApp linking. Stores only the SHA-256 hash in the database.
+    Never links the account until the webhook receives this code from the user's WhatsApp.
+    """
+    biz_digits, err = normalize_phone_number(str(config.get("WHATSAPP_BUSINESS_NUMBER") or ""))
+    if err:
+        return {
+            "ok": False,
+            "status": "not_connected",
+            "error": "Not connected: set WHATSAPP_BUSINESS_NUMBER (with country code) in .env to enable Connect WhatsApp.",
+        }
+
+    expiry_min = max(1, min(int(config.get("WHATSAPP_LINK_CODE_EXPIRY_MINUTES", 10)), 30))
+    code = f"SS-{secrets.token_hex(6).upper()}"
+    code_hash = _hash_link_code(code)
+    expires_at = (_utcnow() + timedelta(minutes=expiry_min)).isoformat()
+
+    # Invalidate older unused link codes for this user
+    db.execute(
+        "UPDATE whatsapp_link_codes SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL",
+        (user_id,),
+    )
+    db.execute(
+        """
+        INSERT INTO whatsapp_link_codes (user_id, code_hash, expires_at)
+        VALUES (?, ?, ?)
+        """,
+        (user_id, code_hash, expires_at),
+    )
+    db.commit()
+
+    prefill = f"LINK {code}"
+    wa_me_url = f"https://wa.me/{biz_digits}?text={quote(prefill, safe='')}"
+    return {
+        "ok": True,
+        "code": code,
+        "prefill_text": prefill,
+        "wa_me_url": wa_me_url,
+        "expires_minutes": expiry_min,
+        "expires_at": expires_at,
+    }
+
+
+def consume_whatsapp_link_code(db: sqlite3.Connection, raw_code: str, sender_digits: str) -> int | None:
+    """
+    Atomically consume a valid, unused, unexpired link code received via the signed webhook.
+    Links sender_digits to that account (is_verified=1, opted_in=1) and returns user_id,
+    or returns None if invalid, expired, or already used.
+    """
+    code = str(raw_code or "").strip().upper()
+    if not re.fullmatch(r"SS-[0-9A-F]{12}", code):
+        return None
+
+    row = db.execute(
+        "SELECT id, user_id, expires_at, used_at FROM whatsapp_link_codes WHERE code_hash = ?",
+        (_hash_link_code(code),),
+    ).fetchone()
+    if row is None or row["used_at"] is not None:
+        return None
+
+    expires_dt = _parse_iso_utc(row["expires_at"])
+    if expires_dt is None or expires_dt <= _utcnow():
+        return None
+
+    token_id = int(row["id"])
+    user_id = int(row["user_id"])
+
+    # Guard against concurrent or repeated use of the same code
+    cursor = db.execute(
+        "UPDATE whatsapp_link_codes SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL",
+        (token_id,),
+    )
+    if cursor.rowcount == 0:
+        return None
+
+    # Invalidate any other remaining unused link codes for this user
+    db.execute(
+        "UPDATE whatsapp_link_codes SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL",
+        (user_id,),
+    )
+
+    # Ensure this sender's phone number is never left linked to an older/stale account
+    db.execute(
+        """
+        UPDATE whatsapp_preferences
+        SET phone_number = '',
+            is_verified = 0,
+            verified_at = NULL,
+            opted_in = 0,
+            opted_in_at = NULL,
+            daily_summary = 0,
+            budget_80 = 0,
+            budget_exceeded = 0,
+            recurring_reminder = 0,
+            updated_at = datetime('now')
+        WHERE phone_number = ? AND user_id != ?
+        """,
+        (sender_digits, user_id),
+    )
+
+    # Link verified sender number and record explicit opt-in from the user-initiated message
+    db.execute(
+        """
+        INSERT INTO whatsapp_preferences
+            (user_id, phone_number, is_verified, verified_at, otp_hash, otp_expires_at,
+             otp_attempts, opted_in, opted_in_at, updated_at)
+        VALUES (?, ?, 1, datetime('now'), NULL, NULL, 0, 1, datetime('now'), datetime('now'))
+        ON CONFLICT(user_id) DO UPDATE SET
+            phone_number = excluded.phone_number,
+            is_verified = 1,
+            verified_at = datetime('now'),
+            otp_hash = NULL,
+            otp_expires_at = NULL,
+            otp_attempts = 0,
+            opted_in = 1,
+            opted_in_at = datetime('now'),
+            updated_at = datetime('now')
+        """,
+        (user_id, sender_digits),
+    )
+    db.commit()
+    return user_id
 
 
 def send_user_whatsapp_alert(
@@ -934,8 +1082,31 @@ def handle_incoming_whatsapp_message(
     max_msg_len = max(20, int(config.get("WHATSAPP_CHAT_MAX_MESSAGE_LEN", 500)))
     max_reply_len = max(100, int(config.get("WHATSAPP_CHAT_MAX_REPLY_LEN", 1000)))
 
+    # Handle user-initiated wa.me one-time link code BEFORE normal linked-user lookup
+    link_match = LINK_CODE_PATTERN.match(clean_text)
+    if link_match:
+        linked_uid = consume_whatsapp_link_code(db, link_match.group(1), sender_digits)
+        if linked_uid is not None:
+            user_id = linked_uid
+            db.execute(
+                "UPDATE whatsapp_processed_messages SET user_id = ? WHERE message_id = ?",
+                (linked_uid, msg_id),
+            )
+            db.commit()
+            reply_text = (
+                "Your WhatsApp number is now linked and opted in to SmartSpend. "
+                "You can ask questions like 'How much did I spend this month?' or manage alerts in Settings. "
+                "Send STOP anytime to turn it off."
+            )
+            outcome = "linked"
+        else:
+            reply_text = (
+                "That SmartSpend link code is invalid, expired, or already used. "
+                "Please click Connect WhatsApp in SmartSpend Settings to generate a new code."
+            )
+            outcome = "invalid_link_code"
     # Never reveal any financial data to unlinked, unverified, or opted-out numbers
-    if user_row is None:
+    elif user_row is None:
         reply_text = (
             "Your WhatsApp number is not linked, verified, and opted in to SmartSpend. "
             "Please link and verify it in SmartSpend Settings to use the chat assistant."

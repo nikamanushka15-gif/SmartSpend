@@ -21,7 +21,7 @@ def app(tmp_path):
     db_file = tmp_path / "test_smartspend.db"
     application = create_app(
         config_name="testing",
-        config_overrides={"DATABASE_PATH": str(db_file)},
+        config_overrides={"DATABASE_PATH": str(db_file), "DATABASE_URL": ""},
     )
     yield application
 

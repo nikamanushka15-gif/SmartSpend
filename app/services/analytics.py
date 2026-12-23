@@ -265,8 +265,8 @@ def get_analytics_payload(
             COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expenses
         FROM transactions
         WHERE {where_sql}
-        GROUP BY ym
-        ORDER BY ym ASC
+        GROUP BY substr(tx_date, 1, 7)
+        ORDER BY substr(tx_date, 1, 7) ASC
         """,
         params,
     ).fetchall()
@@ -294,7 +294,7 @@ def get_analytics_payload(
         f"""
         SELECT
             t.category_name AS name,
-            COALESCE(c.color, '#94a3b8') AS color,
+            COALESCE(MAX(c.color), '#94a3b8') AS color,
             SUM(t.amount) AS total,
             COUNT(*) AS count
         FROM transactions t
