@@ -64,6 +64,42 @@
     </article>
 </section>
 
+<!-- Pocket Money Mode -->
+<section class="card" id="pocketMoneyCard" style="margin-bottom: 18px;" aria-label="Pocket Money Mode">
+    <div class="card-header" style="flex-wrap: wrap; gap: 10px; margin-bottom: 0;">
+        <div style="display:flex; align-items:center; gap: 12px;">
+            <span class="kpi-icon {% if pocket_money.status == 'overspent' %}red{% elif pocket_money.status == 'exhausted' %}red{% elif pocket_money.status == 'ok' %}green{% else %}cyan{% endif %}" aria-hidden="true">
+                <i data-lucide="coins"></i>
+            </span>
+            <div>
+                <h2 class="card-title">Pocket Money Mode · Safe Daily Spend</h2>
+                <p class="card-subtitle">
+                    {% if pocket_money.status == 'no_budget' %}
+                        Set an overall monthly budget to calculate your safe daily spend (remaining ÷ days left including today).
+                    {% elif pocket_money.status == 'overspent' %}
+                        Overspent by <strong class="text-negative">{{ pocket_money.overspent_by | money }}</strong> this month ({{ pocket_money.spent | money }} of {{ pocket_money.budget_amount | money }}).
+                    {% elif pocket_money.status == 'exhausted' %}
+                        Overall budget is fully used ({{ pocket_money.spent | money }} of {{ pocket_money.budget_amount | money }}). {{ pocket_money.days_left }} day{{ '' if pocket_money.days_left == 1 else 's' }} left.
+                    {% elif pocket_money.status == 'ok' %}
+                        {{ pocket_money.remaining | money }} remaining ÷ {{ pocket_money.days_left }} day{{ '' if pocket_money.days_left == 1 else 's' }} left (including today).
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+        <div style="display:flex; align-items:center; gap: 12px;">
+            {% if pocket_money.status == 'no_budget' %}
+                <a href="{{ url_for('budgets.index') }}" class="btn btn-secondary btn-sm">Set Overall Budget</a>
+            {% elif pocket_money.status == 'overspent' %}
+                <span class="kpi-value text-negative" style="font-size: 22px;">{{ 0 | money }} / day</span>
+            {% elif pocket_money.status == 'exhausted' %}
+                <span class="kpi-value text-warning" style="font-size: 22px;">{{ 0 | money }} / day</span>
+            {% elif pocket_money.safe_daily_spend is not none %}
+                <span class="kpi-value text-positive" style="font-size: 22px;">{{ pocket_money.safe_daily_spend | money }} <small style="font-size: 12px; font-weight: 500; color: var(--text-secondary);">/ day</small></span>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
 <!-- Primary Charts Row -->
 <section class="dashboard-grid-main">
     <div class="card">

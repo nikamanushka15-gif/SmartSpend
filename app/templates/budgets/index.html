@@ -51,6 +51,48 @@
     </div>
 </section>
 
+<!-- Pocket Money Mode -->
+<section class="card" id="pocketMoneyCard" style="margin-bottom: 18px;" aria-label="Pocket Money Mode">
+    <div class="card-header" style="flex-wrap: wrap; gap: 10px; margin-bottom: 0;">
+        <div style="display:flex; align-items:center; gap: 12px;">
+            <span class="kpi-icon {% if pocket_money.status == 'overspent' or pocket_money.status == 'exhausted' %}red{% elif pocket_money.status == 'ok' %}green{% else %}cyan{% endif %}" aria-hidden="true">
+                <i data-lucide="coins"></i>
+            </span>
+            <div>
+                <h2 class="card-title">Pocket Money Mode · Safe Daily Spend</h2>
+                <p class="card-subtitle">
+                    {% if pocket_money.status == 'no_budget' %}
+                        No overall monthly budget set for {{ period_label }}. Create one (leave Category as "All Expenses") to unlock daily spending guidance.
+                    {% elif pocket_money.status == 'past_month' %}
+                        {{ period_label }} has ended. Final balance: {{ pocket_money.remaining | money }} ({{ pocket_money.spent | money }} of {{ pocket_money.budget_amount | money }}).
+                    {% elif pocket_money.status == 'overspent' %}
+                        Overspent by <strong class="text-negative">{{ pocket_money.overspent_by | money }}</strong> ({{ pocket_money.spent | money }} of {{ pocket_money.budget_amount | money }}).
+                    {% elif pocket_money.status == 'exhausted' %}
+                        Overall budget is fully used. {{ pocket_money.days_left }} day{{ '' if pocket_money.days_left == 1 else 's' }} left.
+                    {% elif pocket_money.month_phase == 'future' %}
+                        {{ pocket_money.remaining | money }} ÷ {{ pocket_money.days_left }} days in {{ period_label }}.
+                    {% else %}
+                        {{ pocket_money.remaining | money }} remaining ÷ {{ pocket_money.days_left }} day{{ '' if pocket_money.days_left == 1 else 's' }} left (including today).
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+        <div>
+            {% if pocket_money.status == 'no_budget' %}
+                <span class="badge badge-warning">No Overall Budget</span>
+            {% elif pocket_money.status == 'past_month' %}
+                <span class="badge">Month Ended</span>
+            {% elif pocket_money.status == 'overspent' %}
+                <span class="kpi-value text-negative" style="font-size: 22px;">{{ 0 | money }} <small style="font-size: 12px; color: var(--text-secondary);">/ day</small></span>
+            {% elif pocket_money.status == 'exhausted' %}
+                <span class="kpi-value text-warning" style="font-size: 22px;">{{ 0 | money }} <small style="font-size: 12px; color: var(--text-secondary);">/ day</small></span>
+            {% elif pocket_money.safe_daily_spend is not none %}
+                <span class="kpi-value text-positive" style="font-size: 22px;">{{ pocket_money.safe_daily_spend | money }} <small style="font-size: 12px; font-weight: 500; color: var(--text-secondary);">/ day</small></span>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
 {% if budgets %}
     <section class="budget-grid" aria-label="Budgets list">
         {% for b in budgets %}

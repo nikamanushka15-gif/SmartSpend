@@ -6,6 +6,7 @@ from app.db import get_db
 from app.security import login_required, parse_positive_amount
 from app.services.budgets import (
     adjacent_months,
+    compute_pocket_money,
     current_period_month,
     get_budget_summary,
     get_budgets_with_progress,
@@ -95,6 +96,7 @@ def index():
 
     budgets = get_budgets_with_progress(db, user_id, period_month)
     summary = get_budget_summary(budgets)
+    pocket_money = compute_pocket_money(budgets, period_month=period_month)
     expense_categories = get_user_categories(db, user_id, kind="expense")
 
     return render_template(
@@ -109,6 +111,7 @@ def index():
         current_month=current_period_month(),
         budgets=budgets,
         summary=summary,
+        pocket_money=pocket_money,
         expense_categories=expense_categories,
     )
 

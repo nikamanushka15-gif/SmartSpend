@@ -1,7 +1,8 @@
 """Budget progress calculations and threshold notification generation."""
 
+import calendar
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 import sqlite3
 
 from flask import current_app, has_app_context
@@ -157,6 +158,83 @@ def get_budget_summary(budgets: list[dict]) -> dict:
         "category_count": len(category_budgets),
         "category_budgeted": float(round(cat_budgeted, 2)),
         "category_spent": float(round(cat_spent, 2)),
+    }
+
+
+def compute_pocket_money(
+    budgets: list[dict],
+    period_month: str | None = None,
+    ref_date: date | None = None,
+) -> dict:
+    """
+    Calculate Pocket Money Mode:
+        safe_daily_spend = remaining overall budget / days left (including today).
+
+    Uses ROUND_DOWN so spending the displayed daily amount every remaining day
+    never exceeds the budget. Handles no budget, overspending, exhausted,
+    past months, and future months cleanly.
+    """
+    today = ref_date or date.today()
+    period = validate_period_month(period_month or "") or today.strftime("%Y-%m")
+    year, month = int(period[:4]), int(period[5:7])
+    days_in_month = calendar.monthrange(year, month)[1]
+    today_ym = today.strftime("%Y-%m")
+
+    if period < today_ym:
+        days_left = 0
+        month_phase = "past"
+    elif period > today_ym:
+        days_left = days_in_month
+        month_phase = "future"
+    else:
+        days_left = (days_in_month - today.day) + 1  # includes today
+        month_phase = "current"
+
+    overall = next((b for b in budgets if b["is_overall"]), None)
+    if overall is None:
+        return {
+            "status": "no_budget",
+            "period_month": period,
+            "month_phase": month_phase,
+            "days_in_month": days_in_month,
+            "days_left": days_left,
+            "budget_amount": None,
+            "spent": None,
+            "remaining": None,
+            "overspent_by": 0.0,
+            "safe_daily_spend": None,
+            "budget_name": None,
+        }
+
+    budget_dec = _to_dec(overall["budget_amount"])
+    spent_dec = _to_dec(overall["spent"])
+    remaining_dec = budget_dec - spent_dec
+
+    if month_phase == "past":
+        status = "overspent" if remaining_dec < 0 else "past_month"
+        safe_daily = None
+    elif remaining_dec < 0:
+        status = "overspent"
+        safe_daily = 0.0
+    elif remaining_dec == 0:
+        status = "exhausted"
+        safe_daily = 0.0
+    else:
+        status = "ok"
+        safe_daily = float((remaining_dec / Decimal(days_left)).quantize(Decimal("0.01"), rounding=ROUND_DOWN))
+
+    return {
+        "status": status,
+        "period_month": period,
+        "month_phase": month_phase,
+        "days_in_month": days_in_month,
+        "days_left": days_left,
+        "budget_amount": float(round(budget_dec, 2)),
+        "spent": float(round(spent_dec, 2)),
+        "remaining": float(round(remaining_dec, 2)),
+        "overspent_by": float(round(abs(remaining_dec), 2)) if remaining_dec < 0 else 0.0,
+        "safe_daily_spend": safe_daily,
+        "budget_name": overall["name"],
     }
 
 

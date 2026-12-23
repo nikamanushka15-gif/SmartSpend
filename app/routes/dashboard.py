@@ -6,7 +6,7 @@ from flask import Blueprint, g, jsonify, render_template, request
 from app.constants import CURRENCY_SYMBOLS, PAYMENT_METHODS
 from app.db import get_db
 from app.security import login_required
-from app.services.budgets import current_period_month, get_budgets_with_progress
+from app.services.budgets import compute_pocket_money, current_period_month, get_budgets_with_progress
 from app.services.savings import get_savings_goals_with_progress
 from app.services.finance import (
     build_smart_insights,
@@ -35,6 +35,7 @@ def index():
     month_categories = get_expense_category_breakdown(db, user_id, scope="month")
     recent_transactions = get_recent_transactions(db, user_id, limit=8)
     dashboard_budgets = get_budgets_with_progress(db, user_id, current_period_month())
+    pocket_money = compute_pocket_money(dashboard_budgets, period_month=current_period_month())
     dashboard_goals = get_savings_goals_with_progress(db, user_id)
     insights = build_smart_insights(summary, month_categories, currency_symbol=symbol)
 
@@ -77,6 +78,7 @@ def index():
         month_categories=month_categories,
         recent_transactions=recent_transactions,
         dashboard_budgets=dashboard_budgets,
+        pocket_money=pocket_money,
         dashboard_goals=dashboard_goals,
         insights=insights,
         expense_categories=expense_categories,
