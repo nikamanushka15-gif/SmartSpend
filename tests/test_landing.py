@@ -33,11 +33,23 @@ def test_logged_out_root_serves_distinct_public_landing_page(client):
     # Illustrative card must be clearly marked as a preview (never fake user balance)
     assert "Layout Preview" in html
     assert 'name="viewport"' in html
+    assert "viewport-fit=cover" in html
 
-    # Dedicated stylesheet is served cleanly
+    # Mobile header menu structure & honest WhatsApp copy
+    assert 'id="lpNavMenu"' in html
+    assert 'aria-controls="lpNavMenu"' in html
+    assert "WhatsApp alerts (coming soon)" in html
+    assert "WhatsApp alerts built in" not in html
+
+    # Dedicated stylesheet is served cleanly with mobile overlay menu + safe-area inset
     css_res = client.get("/static/css/landing.css")
     assert css_res.status_code == 200
-    assert b"--lp-bg" in css_res.data
+    css_text = css_res.data.decode("utf-8")
+    assert "--lp-bg" in css_text
+    assert "env(safe-area-inset-top" in css_text
+    assert ".lp-nav.open .lp-nav-menu" in css_text
+    assert "position: absolute;" in css_text
+    assert ".lp-nav.open .lp-nav-inner" not in css_text
 
 
 def test_logged_in_root_serves_dashboard(client, auth_helpers):

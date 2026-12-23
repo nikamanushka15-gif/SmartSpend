@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#2563eb">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -24,18 +24,20 @@
                 <span>SmartSpend</span>
             </a>
 
-            <nav class="lp-links" aria-label="Landing navigation">
-                <a href="#features">Features</a>
-                <a href="#how-it-works">How it works</a>
-                <a href="#privacy">Security</a>
-            </nav>
+            <div class="lp-nav-menu" id="lpNavMenu">
+                <nav class="lp-links" aria-label="Landing navigation">
+                    <a href="#features">Features</a>
+                    <a href="#how-it-works">How it works</a>
+                    <a href="#privacy">Security</a>
+                </nav>
 
-            <div class="lp-nav-actions">
-                <a href="{{ url_for('auth.login') }}" class="lp-btn lp-btn-ghost">Log in</a>
-                <a href="{{ url_for('auth.register') }}" class="lp-btn lp-btn-primary">Get Started</a>
+                <div class="lp-nav-actions">
+                    <a href="{{ url_for('auth.login') }}" class="lp-btn lp-btn-ghost">Log in</a>
+                    <a href="{{ url_for('auth.register') }}" class="lp-btn lp-btn-primary">Get Started</a>
+                </div>
             </div>
 
-            <button type="button" class="lp-menu-toggle" id="lpMenuBtn" aria-label="Toggle navigation menu" aria-expanded="false">
+            <button type="button" class="lp-menu-toggle" id="lpMenuBtn" aria-label="Toggle navigation menu" aria-controls="lpNavMenu" aria-expanded="false">
                 <i data-lucide="menu"></i>
             </button>
         </div>
@@ -57,7 +59,7 @@
                     <p class="lp-hero-sub">
                         Track every rupee across income, expenses, budgets, split bills, and savings goals —
                         with rupee-ready PDF/Excel exports, nearby &amp; online price checks, an AI assistant,
-                        and WhatsApp alerts built in.
+                        and WhatsApp alerts (coming soon).
                     </p>
                     <div class="lp-cta-row">
                         <a href="{{ url_for('auth.register') }}" class="lp-btn lp-btn-primary lp-btn-lg">
@@ -374,16 +376,22 @@
 
             var nav = document.getElementById("lpNav");
             var btn = document.getElementById("lpMenuBtn");
+            var menu = document.getElementById("lpNavMenu");
+            function closeNavMenu() {
+                if (!nav || !btn) return;
+                nav.classList.remove("open");
+                btn.setAttribute("aria-expanded", "false");
+            }
             if (nav && btn) {
                 btn.addEventListener("click", function () {
                     var open = nav.classList.toggle("open");
                     btn.setAttribute("aria-expanded", open ? "true" : "false");
                 });
-                nav.querySelectorAll(".lp-links a").forEach(function (a) {
-                    a.addEventListener("click", function () {
-                        nav.classList.remove("open");
-                        btn.setAttribute("aria-expanded", "false");
-                    });
+                (menu || nav).querySelectorAll("a").forEach(function (a) {
+                    a.addEventListener("click", closeNavMenu);
+                });
+                document.addEventListener("keydown", function (e) {
+                    if (e.key === "Escape") closeNavMenu();
                 });
             }
 
