@@ -22,7 +22,7 @@
             <nav class="lp-links" aria-label="Landing navigation">
                 <a href="#features">Features</a>
                 <a href="#how-it-works">How it works</a>
-                <a href="#privacy">Privacy</a>
+                <a href="#privacy">Security</a>
             </nav>
 
             <div class="lp-nav-actions">
@@ -45,10 +45,14 @@
                         <i data-lucide="sparkles"></i>
                         Personal Finance &amp; Smart Shopping
                     </span>
-                    <h1 class="lp-hero-title">Spend smart.<br><span>Save better.</span></h1>
+                    <h1 class="lp-hero-title">
+                        Spend smart.<br>
+                        <span class="lp-gradient-text">Save better.</span>
+                    </h1>
                     <p class="lp-hero-sub">
-                        Track daily income and expenses, set monthly budgets with automatic 80% alerts, split group bills,
-                        export rupee-ready reports, and compare nearby or online prices — built for students and everyday savers.
+                        Track every rupee across income, expenses, budgets, split bills, and savings goals —
+                        with rupee-ready PDF/Excel exports, nearby &amp; online price checks, an AI assistant,
+                        and WhatsApp alerts built in.
                     </p>
                     <div class="lp-cta-row">
                         <a href="{{ url_for('auth.register') }}" class="lp-btn lp-btn-primary lp-btn-lg">
@@ -67,102 +71,202 @@
                         </form>
                     </div>
                     <div class="lp-hero-meta">
-                        <span><i data-lucide="check-circle-2"></i> Free personal accounts</span>
-                        <span><i data-lucide="check-circle-2"></i> INR default (USD/EUR/GBP supported)</span>
-                        <span><i data-lucide="check-circle-2"></i> Per-user isolated data</span>
+                        <span><i data-lucide="check-circle-2"></i> INR default (USD/EUR/GBP)</span>
+                        <span><i data-lucide="check-circle-2"></i> Isolated per-user data</span>
+                        <span><i data-lucide="check-circle-2"></i> Instant demo workspace</span>
                     </div>
                 </div>
 
-                <!-- Clearly labeled illustrative layout preview -->
-                <aside class="lp-preview" aria-label="Illustrative layout preview">
-                    <div class="lp-preview-top">
-                        <span>SmartSpend Workspace</span>
-                        <span class="lp-preview-pill">Layout Preview</span>
-                    </div>
-                    <div class="lp-preview-kpis">
-                        <div class="lp-mini-card">
-                            <small>Income &amp; Expenses</small>
-                            <strong>Real SQL Data</strong>
+                <!-- Pure HTML/CSS Dashboard Preview (clearly labeled sample data) -->
+                <div class="lp-preview-wrap" aria-label="Sample data dashboard preview">
+                    <div class="lp-preview-glow" aria-hidden="true"></div>
+                    <aside class="lp-preview">
+                        <div class="lp-mock-chrome">
+                            <div class="lp-mock-dots" aria-hidden="true">
+                                <span></span><span></span><span></span>
+                            </div>
+                            <span class="lp-mock-url">smartspend / overview</span>
+                            <span class="lp-preview-pill">Sample Data · Layout Preview</span>
                         </div>
-                        <div class="lp-mini-card positive">
-                            <small>Budget Alerts</small>
-                            <strong>80% &amp; Exceeded</strong>
+
+                        <div class="lp-mock-body">
+                            <div class="lp-mock-rail" aria-hidden="true">
+                                <span class="active"><i data-lucide="layout-dashboard"></i></span>
+                                <span><i data-lucide="arrow-left-right"></i></span>
+                                <span><i data-lucide="gauge"></i></span>
+                                <span><i data-lucide="bar-chart-3"></i></span>
+                                <span><i data-lucide="piggy-bank"></i></span>
+                                <span><i data-lucide="shopping-bag"></i></span>
+                            </div>
+
+                            <div class="lp-mock-main">
+                                <div class="lp-preview-kpis">
+                                    <div class="lp-mini-card accent">
+                                        <small>Net Balance</small>
+                                        <strong>₹42,850</strong>
+                                    </div>
+                                    <div class="lp-mini-card positive">
+                                        <small>Monthly Income</small>
+                                        <strong>₹65,000</strong>
+                                    </div>
+                                    <div class="lp-mini-card negative">
+                                        <small>Monthly Expenses</small>
+                                        <strong>₹22,150</strong>
+                                    </div>
+                                    <div class="lp-mini-card">
+                                        <small>Savings Goal</small>
+                                        <strong>68% Done</strong>
+                                    </div>
+                                </div>
+
+                                <div class="lp-mock-chart-card">
+                                    <div class="lp-mock-chart-head">
+                                        <span>6-Month Cashflow</span>
+                                        <div class="lp-mock-legend">
+                                            <span><i style="background:#38bdf8;"></i>Income</span>
+                                            <span><i style="background:#64748b;"></i>Expenses</span>
+                                        </div>
+                                    </div>
+                                    <div class="lp-cols" aria-hidden="true">
+                                        <div class="lp-col-group">
+                                            <div class="lp-col-pair">
+                                                <div class="lp-col inc" style="height: 68%;"></div>
+                                                <div class="lp-col exp" style="height: 44%;"></div>
+                                            </div>
+                                            <small>Jul</small>
+                                        </div>
+                                        <div class="lp-col-group">
+                                            <div class="lp-col-pair">
+                                                <div class="lp-col inc" style="height: 76%;"></div>
+                                                <div class="lp-col exp" style="height: 52%;"></div>
+                                            </div>
+                                            <small>Aug</small>
+                                        </div>
+                                        <div class="lp-col-group">
+                                            <div class="lp-col-pair">
+                                                <div class="lp-col inc" style="height: 72%;"></div>
+                                                <div class="lp-col exp" style="height: 40%;"></div>
+                                            </div>
+                                            <small>Sep</small>
+                                        </div>
+                                        <div class="lp-col-group">
+                                            <div class="lp-col-pair">
+                                                <div class="lp-col inc" style="height: 86%;"></div>
+                                                <div class="lp-col exp" style="height: 58%;"></div>
+                                            </div>
+                                            <small>Oct</small>
+                                        </div>
+                                        <div class="lp-col-group">
+                                            <div class="lp-col-pair">
+                                                <div class="lp-col inc" style="height: 80%;"></div>
+                                                <div class="lp-col exp" style="height: 48%;"></div>
+                                            </div>
+                                            <small>Nov</small>
+                                        </div>
+                                        <div class="lp-col-group">
+                                            <div class="lp-col-pair">
+                                                <div class="lp-col inc" style="height: 94%;"></div>
+                                                <div class="lp-col exp" style="height: 36%;"></div>
+                                            </div>
+                                            <small>Dec</small>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="lp-mock-bottom">
+                                    <div class="lp-mock-row">
+                                        <span>Food Budget <em class="lp-mock-tag warn" style="font-style:normal;">82% Alert</em></span>
+                                        <strong class="lp-mock-amt">₹3,280 / ₹4,000</strong>
+                                    </div>
+                                    <div class="lp-mock-row">
+                                        <span>Monthly Stipend <em class="lp-mock-tag ok" style="font-style:normal;">Income</em></span>
+                                        <strong class="lp-mock-amt" style="color:#34d399;">+₹28,000</strong>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                    <div class="lp-preview-bars">
-                        <div class="lp-bar-row">
-                            <div class="lp-bar-head"><span>Track Transactions</span><span>Instant</span></div>
-                            <div class="lp-bar-track"><div class="lp-bar-fill" style="width: 100%; background: #38bdf8;"></div></div>
-                        </div>
-                        <div class="lp-bar-row">
-                            <div class="lp-bar-head"><span>Budget Threshold Alerts</span><span>80% Warning</span></div>
-                            <div class="lp-bar-track"><div class="lp-bar-fill" style="width: 80%; background: #fbbf24;"></div></div>
-                        </div>
-                        <div class="lp-bar-row">
-                            <div class="lp-bar-head"><span>Savings Goals &amp; Progress</span><span>Live Math</span></div>
-                            <div class="lp-bar-track"><div class="lp-bar-fill" style="width: 65%; background: #34d399;"></div></div>
-                        </div>
-                    </div>
-                </aside>
+                    </aside>
+                </div>
             </div>
         </section>
 
-        <!-- Real Feature Cards -->
+        <!-- Varied Neumorphic Feature Grid (only real SmartSpend features) -->
         <section class="lp-section" id="features">
             <div class="lp-container">
-                <div class="lp-section-head">
+                <div class="lp-section-head lp-reveal">
                     <span class="lp-section-tag">Features</span>
-                    <h2>Everything you need to manage money clearly</h2>
-                    <p>Every module in SmartSpend is connected to your own database records — no hardcoded balances or fake integrations.</p>
+                    <h2>Built for real daily money decisions</h2>
+                    <p>Every screen connects directly to your database — zero hardcoded balances, zero fake API responses.</p>
                 </div>
 
-                <div class="lp-features-grid">
-                    <article class="lp-feature-card">
+                <div class="lp-bento-grid">
+                    <article class="lp-feature-card lp-span-2 lp-reveal">
                         <div class="lp-feature-icon"><i data-lucide="arrow-left-right"></i></div>
                         <h3>Income &amp; Expenses</h3>
-                        <p>Add, edit, delete, search, filter, and sort transactions with custom expense categories that preserve historical labels.</p>
+                        <p>Log, edit, delete, search, filter, and sort every transaction across payment methods and date ranges. Create custom expense categories while preserving historical labels.</p>
+                        <div class="lp-feature-tags">
+                            <span>Search &amp; Filters</span>
+                            <span>Custom Categories</span>
+                            <span>Quick Add Modal</span>
+                        </div>
                     </article>
 
-                    <article class="lp-feature-card">
-                        <div class="lp-feature-icon teal"><i data-lucide="gauge"></i></div>
+                    <article class="lp-feature-card lp-reveal">
+                        <div class="lp-feature-icon amber"><i data-lucide="gauge"></i></div>
                         <h3>Budgets &amp; IST Alerts</h3>
-                        <p>Create overall or category budgets and get deduplicated in-app alerts at 80% usage and when exceeded, displayed in IST.</p>
+                        <p>Overall or category budgets with deduplicated 80% warning and exceeded alerts formatted in IST.</p>
                     </article>
 
-                    <article class="lp-feature-card">
-                        <div class="lp-feature-icon"><i data-lucide="bar-chart-3"></i></div>
-                        <h3>Analytics &amp; Charts</h3>
-                        <p>Explore custom date ranges, weekly spending, category breakdowns, highest spending category, and last-month comparisons.</p>
-                    </article>
-
-                    <article class="lp-feature-card">
+                    <article class="lp-feature-card lp-reveal">
                         <div class="lp-feature-icon teal"><i data-lucide="piggy-bank"></i></div>
                         <h3>Savings Goals</h3>
-                        <p>Track multiple target goals, log contributions over time, and monitor saved, remaining, and completion progress.</p>
+                        <p>Set multiple target goals, track contributions, and watch saved, remaining, and progress update live.</p>
                     </article>
 
-                    <article class="lp-feature-card">
-                        <div class="lp-feature-icon"><i data-lucide="repeat"></i></div>
+                    <article class="lp-feature-card lp-reveal">
+                        <div class="lp-feature-icon"><i data-lucide="bar-chart-3"></i></div>
+                        <h3>Analytics &amp; Charts</h3>
+                        <p>Custom date ranges, weekly spending, category pie charts, and month-over-month comparisons.</p>
+                    </article>
+
+                    <article class="lp-feature-card lp-reveal">
+                        <div class="lp-feature-icon teal"><i data-lucide="repeat"></i></div>
                         <h3>Recurring Expenses</h3>
-                        <p>Schedule daily, weekly, monthly, or yearly bills with month-end safety, reminders, and duplicate-proof occurrence tracking.</p>
+                        <p>Daily, weekly, monthly, or yearly schedules with month-end safety and duplicate-proof processing.</p>
                     </article>
 
-                    <article class="lp-feature-card">
+                    <article class="lp-feature-card lp-span-2 lp-reveal">
+                        <div class="lp-feature-icon"><i data-lucide="shopping-bag"></i></div>
+                        <h3>Smart Shopping &amp; AI</h3>
+                        <p>Find nearby shops on OpenStreetMap with voice search (en-IN, mr-IN, hi-IN), compare online listings via SerpApi, and chat with your finance assistant (Gemini AI with transparent rule-based fallback) or Meta WhatsApp Cloud API.</p>
+                        <div class="lp-feature-tags">
+                            <span>Voice Search</span>
+                            <span>OSM Map</span>
+                            <span>Gemini + Fallback</span>
+                            <span>WhatsApp Bot</span>
+                        </div>
+                    </article>
+
+                    <article class="lp-feature-card lp-span-2 lp-reveal">
                         <div class="lp-feature-icon teal"><i data-lucide="users"></i></div>
                         <h3>Split Expenses</h3>
-                        <p>Create groups, split equally or with custom shares, view exact who-owes-whom balances, and record pending or settled payments.</p>
+                        <p>Create shared groups, split equally (paise-exact) or with custom shares, view who-owes-whom transfers, and toggle settlements between Pending and Settled.</p>
+                        <div class="lp-feature-tags">
+                            <span>Equal &amp; Custom</span>
+                            <span>Who Owes Whom</span>
+                            <span>Settlements</span>
+                        </div>
                     </article>
 
-                    <article class="lp-feature-card">
-                        <div class="lp-feature-icon"><i data-lucide="file-spreadsheet"></i></div>
+                    <article class="lp-feature-card lp-span-2 lp-reveal">
+                        <div class="lp-feature-icon amber"><i data-lucide="file-spreadsheet"></i></div>
                         <h3>Calendar &amp; Reports</h3>
-                        <p>Browse month/week/day transaction calendars and export rupee-ready PDF reports and formula-safe Excel workbooks.</p>
-                    </article>
-
-                    <article class="lp-feature-card">
-                        <div class="lp-feature-icon teal"><i data-lucide="shopping-bag"></i></div>
-                        <h3>Smart Shopping &amp; AI</h3>
-                        <p>Find nearby shops on OpenStreetMap, compare online listings via SerpApi, and ask your finance assistant or WhatsApp bot.</p>
+                        <p>Inspect month, week, and day cashflow alongside upcoming recurring bills, then export rupee-ready PDF reports and formula-injection-safe Excel workbooks.</p>
+                        <div class="lp-feature-tags">
+                            <span>Month / Week / Day</span>
+                            <span>Unicode ₹ PDF</span>
+                            <span>Multi-Sheet Excel</span>
+                        </div>
                     </article>
                 </div>
             </div>
@@ -171,84 +275,74 @@
         <!-- How It Works -->
         <section class="lp-section lp-section-alt" id="how-it-works">
             <div class="lp-container">
-                <div class="lp-section-head">
+                <div class="lp-section-head lp-reveal">
                     <span class="lp-section-tag">How It Works</span>
-                    <h2>Start tracking in three simple steps</h2>
+                    <h2>From sign-up to clarity in three steps</h2>
                 </div>
 
                 <div class="lp-steps">
-                    <div class="lp-step">
+                    <div class="lp-step lp-reveal">
                         <span class="lp-step-num">1</span>
-                        <h3>Create your account</h3>
-                        <p>Sign up in seconds with secure password hashing, INR default currency, and your choice of Dark Navy, Midnight Slate, or Light theme.</p>
+                        <h3>Create your account or try Demo</h3>
+                        <p>Sign up securely in seconds — or launch an isolated demo workspace pre-filled with sample data to explore without committing.</p>
                     </div>
-                    <div class="lp-step">
+                    <div class="lp-step lp-reveal">
                         <span class="lp-step-num">2</span>
-                        <h3>Log transactions &amp; budgets</h3>
-                        <p>Add income, expenses, recurring bills, and savings goals. SmartSpend calculates balances, charts, and budget warnings automatically.</p>
+                        <h3>Log transactions &amp; set limits</h3>
+                        <p>Add income, expenses, budgets, recurring bills, and savings goals. Every chart, alert, and insight updates automatically.</p>
                     </div>
-                    <div class="lp-step">
+                    <div class="lp-step lp-reveal">
                         <span class="lp-step-num">3</span>
-                        <h3>Review insights &amp; save</h3>
-                        <p>Export PDF/Excel summaries, compare nearby and online prices before buying, or connect optional Gemini AI and WhatsApp alerts.</p>
+                        <h3>Shop smarter &amp; export reports</h3>
+                        <p>Compare local and online prices, ask your finance assistant about real figures, or download monthly PDF and Excel summaries.</p>
                     </div>
                 </div>
-            </div>
-        </section>
 
-        <!-- Security & Transparency -->
-        <section class="lp-section" id="privacy">
-            <div class="lp-container">
-                <div class="lp-section-head">
-                    <span class="lp-section-tag">Security &amp; Honesty</span>
-                    <h2>Built to protect your data and stay transparent</h2>
-                </div>
-
-                <div class="lp-trust-grid">
-                    <div class="lp-trust-item">
+                <div class="lp-trust-grid" id="privacy">
+                    <div class="lp-trust-item lp-reveal">
                         <i data-lucide="shield-check"></i>
                         <div>
-                            <h3>Isolated &amp; CSRF-Protected</h3>
-                            <p>Every query is scoped to your account, passwords are hashed with Werkzeug, and forms use per-session CSRF tokens.</p>
+                            <h3>Strict Per-User Isolation</h3>
+                            <p>Every database query scopes to your account, passwords are hashed with Werkzeug, and forms use CSRF tokens.</p>
                         </div>
                     </div>
-                    <div class="lp-trust-item">
+                    <div class="lp-trust-item lp-reveal">
                         <i data-lucide="lock"></i>
                         <div>
-                            <h3>Anonymous AI Summaries</h3>
-                            <p>All figures are calculated in Python. Only anonymous numeric summaries are sent when Gemini AI is enabled — never emails or passwords.</p>
+                            <h3>Privacy-First AI Context</h3>
+                            <p>Only anonymous Python-calculated summaries are sent when Gemini is enabled — never emails, passwords, or notes.</p>
                         </div>
                     </div>
-                    <div class="lp-trust-item">
+                    <div class="lp-trust-item lp-reveal">
                         <i data-lucide="info"></i>
                         <div>
-                            <h3>No Fake Integrations</h3>
-                            <p>When optional keys for Gemini, SerpApi, Brevo/SMTP, or Meta WhatsApp are unset, SmartSpend honestly reports “Not connected”.</p>
+                            <h3>Honest Integration Status</h3>
+                            <p>Missing keys for Gemini, SerpApi, Brevo/SMTP, or WhatsApp clearly show “Not connected” — never simulated results.</p>
                         </div>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- Bottom CTA -->
-        <section class="lp-section" style="padding-top: 0;">
+        <!-- Final CTA -->
+        <section class="lp-section">
             <div class="lp-container">
-                <div class="lp-cta-band">
-                    <h2>Ready to take control of your spending?</h2>
-                    <p>Create your free SmartSpend account and see every rupee clearly in one place.</p>
+                <div class="lp-cta-band lp-reveal">
+                    <h2>Take control of every rupee today.</h2>
+                    <p>Start with your own private account or explore an isolated demo workspace with sample data.</p>
                     <div class="lp-cta-row">
                         <a href="{{ url_for('auth.register') }}" class="lp-btn lp-btn-white lp-btn-lg">
-                            Get Started
+                            <span>Get Started</span>
                             <i data-lucide="arrow-right"></i>
                         </a>
                         <form method="POST" action="{{ url_for('auth.start_demo') }}" style="margin:0;">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="lp-btn lp-btn-lg" style="color:#fff; border-color: rgba(255,255,255,0.28); background: rgba(255,255,255,0.08);">
+                            <button type="submit" class="lp-btn lp-btn-lg" style="color:#ffffff; border-color: rgba(255,255,255,0.34); background: rgba(255,255,255,0.1);">
                                 <i data-lucide="play-circle"></i>
                                 <span>Try Demo</span>
                             </button>
                         </form>
-                        <a href="{{ url_for('auth.login') }}" class="lp-btn lp-btn-lg" style="color:#fff; border-color: rgba(255,255,255,0.28);">
+                        <a href="{{ url_for('auth.login') }}" class="lp-btn lp-btn-lg" style="color:#ffffff; border-color: rgba(255,255,255,0.28);">
                             Log in
                         </a>
                     </div>
@@ -272,6 +366,7 @@
     <script>
         document.addEventListener("DOMContentLoaded", function () {
             if (window.lucide) window.lucide.createIcons();
+
             var nav = document.getElementById("lpNav");
             var btn = document.getElementById("lpMenuBtn");
             if (nav && btn) {
@@ -285,6 +380,23 @@
                         btn.setAttribute("aria-expanded", "false");
                     });
                 });
+            }
+
+            // Subtle scroll reveal respecting prefers-reduced-motion
+            var reveals = document.querySelectorAll(".lp-reveal");
+            var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            if (reduced || !("IntersectionObserver" in window)) {
+                reveals.forEach(function (el) { el.classList.add("in-view"); });
+            } else {
+                var observer = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add("in-view");
+                            observer.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.12 });
+                reveals.forEach(function (el) { observer.observe(el); });
             }
         });
     </script>
