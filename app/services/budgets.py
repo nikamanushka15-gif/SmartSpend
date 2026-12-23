@@ -238,6 +238,98 @@ def compute_pocket_money(
     }
 
 
+def _budget_impact_entry(b: dict, price_dec: Decimal) -> dict:
+    """Compute before/after impact of adding price_dec to a single budget."""
+    limit_dec = _to_dec(b["budget_amount"])
+    before_spent = _to_dec(b["spent"])
+    after_spent = before_spent + price_dec
+    before_rem = limit_dec - before_spent
+    after_rem = limit_dec - after_spent
+
+    after_pct = float(round((after_spent / limit_dec) * Decimal("100"), 1)) if limit_dec > 0 else 0.0
+    if after_spent > limit_dec:
+        after_status = "exceeded"
+    elif after_spent * Decimal("100") >= limit_dec * Decimal("80"):
+        after_status = "warning"
+    else:
+        after_status = "ok"
+
+    return {
+        "name": b["name"],
+        "scope": "overall" if b["is_overall"] else b["category_name"],
+        "budget_amount": float(round(limit_dec, 2)),
+        "before_spent": float(round(before_spent, 2)),
+        "before_remaining": float(round(before_rem, 2)),
+        "before_pct": b["percentage"],
+        "before_status": b["status"],
+        "after_spent": float(round(after_spent, 2)),
+        "after_remaining": float(round(after_rem, 2)),
+        "after_pct": after_pct,
+        "after_status": after_status,
+        "over_by": float(round(abs(after_rem), 2)) if after_rem < 0 else 0.0,
+    }
+
+
+def evaluate_purchase_impact(
+    db: sqlite3.Connection,
+    user_id: int,
+    price: float,
+    category_id: int | None = None,
+    period_month: str | None = None,
+    ref_date: date | None = None,
+) -> dict:
+    """
+    Evaluate how a prospective purchase of `price` in `category_id` affects
+    both the category budget and the overall monthly budget (plus safe daily spend).
+    """
+    period = validate_period_month(period_month or "") or current_period_month()
+    price_dec = _to_dec(price)
+    budgets = get_budgets_with_progress(db, user_id, period)
+
+    overall_b = next((b for b in budgets if b["is_overall"]), None)
+    cat_b = next((b for b in budgets if not b["is_overall"] and category_id is not None and b["category_id"] == category_id), None)
+
+    overall_impact = _budget_impact_entry(overall_b, price_dec) if overall_b else None
+    category_impact = _budget_impact_entry(cat_b, price_dec) if cat_b else None
+
+    daily_before = compute_pocket_money(budgets, period_month=period, ref_date=ref_date)["safe_daily_spend"]
+    daily_after = None
+    if overall_b is not None:
+        simulated = [
+            {**b, "spent": float(_to_dec(b["spent"]) + price_dec)} if b["is_overall"] else b
+            for b in budgets
+        ]
+        daily_after = compute_pocket_money(simulated, period_month=period, ref_date=ref_date)["safe_daily_spend"]
+
+    impacts = [i for i in (category_impact, overall_impact) if i is not None]
+    if not impacts:
+        verdict = "no_budget"
+        message = "No matching category or overall budget is set for this month."
+    elif any(i["after_status"] == "exceeded" for i in impacts):
+        verdict = "over_budget"
+        over_scopes = [i["scope"] for i in impacts if i["after_status"] == "exceeded"]
+        message = f"Buying this would exceed your {' and '.join(over_scopes)} budget."
+    elif any(i["after_status"] == "warning" for i in impacts):
+        verdict = "caution"
+        warn_scopes = [i["scope"] for i in impacts if i["after_status"] == "warning"]
+        message = f"Affordable, but it pushes your {' and '.join(warn_scopes)} budget to 80%+."
+    else:
+        verdict = "affordable"
+        message = "Fits comfortably within your configured budget(s)."
+
+    return {
+        "ok": True,
+        "period_month": period,
+        "price": float(round(price_dec, 2)),
+        "verdict": verdict,
+        "message": message,
+        "category_impact": category_impact,
+        "overall_impact": overall_impact,
+        "daily_spend_before": daily_before,
+        "daily_spend_after": daily_after,
+    }
+
+
 def _get_user_currency_symbol(db: sqlite3.Connection, user_id: int) -> str:
     row = db.execute("SELECT currency FROM user_settings WHERE user_id = ?", (user_id,)).fetchone()
     code = row["currency"] if row else DEFAULT_CURRENCY

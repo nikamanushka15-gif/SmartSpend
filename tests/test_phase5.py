@@ -120,3 +120,114 @@ def test_pocket_money_ui_states_and_user_isolation(client, auth_helpers):
     bob_dash = client.get("/").data.decode("utf-8")
     assert "Set Overall Budget" in bob_dash
     assert "Overspent by" not in bob_dash
+
+
+def test_can_i_buy_this_impacts_validation_and_user_isolation(client, app, auth_helpers):
+    from app.db import get_db
+
+    month = current_period_month()
+    today = date.today().isoformat()
+    food_id = auth_helpers["get_category_id"]("Food", "expense")
+
+    auth_helpers["register"](email="cib_alice@example.com")
+    token_a = auth_helpers["get_csrf"]("/budgets")
+
+    # Add private category for Alice to test cross-user isolation
+    client.post(
+        "/categories/add",
+        data={"csrf_token": token_a, "name": "AliceSecretCat", "kind": "expense", "color": "#112233"},
+    )
+    with app.app_context():
+        alice_cat_id = get_db().execute(
+            "SELECT id FROM categories WHERE name = 'AliceSecretCat'"
+        ).fetchone()["id"]
+
+    # No budgets yet -> honest no_budget verdict
+    r_none = client.post(
+        "/api/budgets/can-i-buy",
+        json={"price": "500", "category_id": str(food_id), "period_month": month},
+        headers={"X-CSRF-Token": token_a},
+    )
+    assert r_none.status_code == 200
+    assert r_none.get_json()["verdict"] == "no_budget"
+
+    # Invalid prices rejected
+    for bad_price in ("0", "-100", "abc", ""):
+        rb = client.post(
+            "/api/budgets/can-i-buy",
+            json={"price": bad_price, "period_month": month},
+            headers={"X-CSRF-Token": token_a},
+        )
+        assert rb.status_code == 400
+
+    # Set Overall=10000, Food=1000, spent=500 on Food
+    client.post(
+        "/budgets/add",
+        data={"csrf_token": token_a, "name": "Overall", "category_id": "", "period_month": month, "amount": "10000"},
+    )
+    client.post(
+        "/budgets/add",
+        data={"csrf_token": token_a, "name": "Food Cap", "category_id": food_id, "period_month": month, "amount": "1000"},
+    )
+    client.post(
+        "/transactions/add",
+        data={
+            "csrf_token": token_a,
+            "type": "expense",
+            "title": "Lunch",
+            "amount": "500",
+            "category_id": food_id,
+            "tx_date": today,
+            "payment_method": "UPI",
+        },
+    )
+
+    # Affordable (both < 80%)
+    r_ok = client.post(
+        "/api/budgets/can-i-buy",
+        json={"price": "200", "category_id": str(food_id), "period_month": month},
+        headers={"X-CSRF-Token": token_a},
+    ).get_json()
+    assert r_ok["verdict"] == "affordable"
+    assert r_ok["category_impact"]["after_spent"] == 700.0
+    assert r_ok["overall_impact"]["after_spent"] == 700.0
+    assert r_ok["daily_spend_after"] <= r_ok["daily_spend_before"]
+
+    # Caution (hits exact 80% on Food, overall still 8%)
+    r_warn = client.post(
+        "/api/budgets/can-i-buy",
+        json={"price": "300", "category_id": str(food_id), "period_month": month},
+        headers={"X-CSRF-Token": token_a},
+    ).get_json()
+    assert r_warn["verdict"] == "caution"
+    assert r_warn["category_impact"]["after_status"] == "warning"
+    assert r_warn["overall_impact"]["after_status"] == "ok"
+
+    # Over budget (exceeds Food while overall stays under limit)
+    r_over = client.post(
+        "/api/budgets/can-i-buy",
+        json={"price": "700", "category_id": str(food_id), "period_month": month},
+        headers={"X-CSRF-Token": token_a},
+    ).get_json()
+    assert r_over["verdict"] == "over_budget"
+    assert r_over["category_impact"]["over_by"] == 200.0
+    assert r_over["overall_impact"]["after_status"] == "ok"
+
+    # Cross-user isolation: Bob cannot query Alice's private category or budgets
+    auth_helpers["logout"]()
+    auth_helpers["register"](email="cib_bob@example.com")
+    token_b = auth_helpers["get_csrf"]("/budgets")
+    r_priv = client.post(
+        "/api/budgets/can-i-buy",
+        json={"price": "100", "category_id": str(alice_cat_id), "period_month": month},
+        headers={"X-CSRF-Token": token_b},
+    )
+    assert r_priv.status_code == 404
+    r_bob = client.post(
+        "/api/budgets/can-i-buy",
+        json={"price": "100", "category_id": str(food_id), "period_month": month},
+        headers={"X-CSRF-Token": token_b},
+    ).get_json()
+    assert r_bob["verdict"] == "no_budget"
+    assert r_bob["category_impact"] is None
+    assert r_bob["overall_impact"] is None

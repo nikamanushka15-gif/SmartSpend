@@ -2,12 +2,14 @@
 
 from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
 
+from app.constants import CURRENCY_SYMBOLS
 from app.db import get_db
 from app.security import login_required, parse_positive_amount
 from app.services.budgets import (
     adjacent_months,
     compute_pocket_money,
     current_period_month,
+    evaluate_purchase_impact,
     get_budget_summary,
     get_budgets_with_progress,
     month_bounds_from_period,
@@ -219,3 +221,40 @@ def get_budget_api(budget_id: int):
     if row is None:
         return jsonify({"error": "Budget not found."}), 404
     return jsonify(dict(row))
+
+
+@bp.route("/api/budgets/can-i-buy", methods=["POST"])
+@login_required
+def can_i_buy_api():
+    """Simulate the effect of a prospective purchase on category & overall budgets."""
+    payload = request.get_json(silent=True) or request.form
+    price = parse_positive_amount(payload.get("price", ""))
+    if price is None:
+        return jsonify({"ok": False, "error": "Enter a valid positive price."}), 400
+
+    period_month = validate_period_month(str(payload.get("period_month") or "")) or current_period_month()
+    raw_cat_id = str(payload.get("category_id") or "").strip()
+    category_id = None
+    db = get_db()
+    user_id = g.user["id"]
+
+    if raw_cat_id:
+        if not raw_cat_id.isdigit():
+            return jsonify({"ok": False, "error": "Invalid category selection."}), 400
+        cat = db.execute(
+            "SELECT id FROM categories WHERE id = ? AND kind = 'expense' AND (user_id IS NULL OR user_id = ?)",
+            (int(raw_cat_id), user_id),
+        ).fetchone()
+        if cat is None:
+            return jsonify({"ok": False, "error": "Selected category was not found or is not accessible."}), 404
+        category_id = int(cat["id"])
+
+    result = evaluate_purchase_impact(
+        db,
+        user_id=user_id,
+        price=price,
+        category_id=category_id,
+        period_month=period_month,
+    )
+    result["currency_symbol"] = CURRENCY_SYMBOLS.get(g.user_settings["currency"], "₹")
+    return jsonify(result)
