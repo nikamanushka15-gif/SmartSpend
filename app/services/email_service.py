@@ -217,6 +217,74 @@ def _send_via_brevo(
     }
 
 
+def send_transactional_email(
+    to_email: str,
+    full_name: str,
+    subject: str,
+    plain_body: str,
+    html_body: str,
+    config: dict,
+    smtp_include_html: bool = False,
+) -> dict:
+    """
+    Send a transactional email via Brevo HTTPS API (preferred on Render)
+    or fall back to SMTP when configured. Never logs secrets.
+    """
+    if is_brevo_configured(config):
+        return _send_via_brevo(to_email, full_name, subject, plain_body, html_body, config)
+
+    if not is_smtp_configured(config):
+        return {
+            "ok": False,
+            "status": "not_connected",
+            "provider": "none",
+            "error": "Email delivery is not configured (set BREVO_API_KEY or SMTP_* in .env).",
+        }
+
+    host = str(config["SMTP_HOST"]).strip()
+    port = int(config.get("SMTP_PORT", 587))
+    username = str(config.get("SMTP_USERNAME") or "").strip()
+    password = str(config.get("SMTP_PASSWORD") or "")
+    from_email = str(config["SMTP_FROM_EMAIL"]).strip()
+    use_ssl = bool(config.get("SMTP_USE_SSL", False))
+    use_tls = bool(config.get("SMTP_USE_TLS", True)) and not use_ssl
+    timeout_s = max(3, min(int(config.get("SMTP_TIMEOUT_SECONDS", 10)), 30))
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = from_email
+    msg["To"] = to_email
+    msg.set_content(plain_body)
+    if smtp_include_html and html_body:
+        msg.add_alternative(html_body, subtype="html")
+
+    try:
+        if use_ssl:
+            with smtplib.SMTP_SSL(host, port, timeout=timeout_s) as server:
+                if username:
+                    server.login(username, password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=timeout_s) as server:
+                server.ehlo()
+                if use_tls:
+                    server.starttls()
+                    server.ehlo()
+                if username:
+                    server.login(username, password)
+                server.send_message(msg)
+    except (smtplib.SMTPException, OSError) as exc:
+        logger.warning("SMTP email delivery failed (%s)", type(exc).__name__)
+        return {
+            "ok": False,
+            "status": "failed",
+            "provider": "smtp",
+            "error": f"Failed to send email ({type(exc).__name__}).",
+        }
+
+    return {"ok": True, "status": "sent", "provider": "smtp", "error": ""}
+
+
 def send_password_reset_email(
     to_email: str,
     full_name: str,
@@ -246,55 +314,4 @@ def send_password_reset_email(
         f"<p>If you did not request this, you can safely ignore this email.</p>"
         f"<p>— SmartSpend</p>"
     )
-
-    if is_brevo_configured(config):
-        return _send_via_brevo(to_email, full_name, subject, plain_body, html_body, config)
-
-    if not is_smtp_configured(config):
-        return {
-            "ok": False,
-            "status": "not_connected",
-            "provider": "none",
-            "error": "Password reset email delivery is not configured (set BREVO_API_KEY or SMTP_* in .env).",
-        }
-
-    host = str(config["SMTP_HOST"]).strip()
-    port = int(config.get("SMTP_PORT", 587))
-    username = str(config.get("SMTP_USERNAME") or "").strip()
-    password = str(config.get("SMTP_PASSWORD") or "")
-    from_email = str(config["SMTP_FROM_EMAIL"]).strip()
-    use_ssl = bool(config.get("SMTP_USE_SSL", False))
-    use_tls = bool(config.get("SMTP_USE_TLS", True)) and not use_ssl
-    timeout_s = max(3, min(int(config.get("SMTP_TIMEOUT_SECONDS", 10)), 30))
-
-    msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"] = from_email
-    msg["To"] = to_email
-    msg.set_content(plain_body)
-
-    try:
-        if use_ssl:
-            with smtplib.SMTP_SSL(host, port, timeout=timeout_s) as server:
-                if username:
-                    server.login(username, password)
-                server.send_message(msg)
-        else:
-            with smtplib.SMTP(host, port, timeout=timeout_s) as server:
-                server.ehlo()
-                if use_tls:
-                    server.starttls()
-                    server.ehlo()
-                if username:
-                    server.login(username, password)
-                server.send_message(msg)
-    except (smtplib.SMTPException, OSError) as exc:
-        logger.warning("SMTP password reset delivery failed (%s)", type(exc).__name__)
-        return {
-            "ok": False,
-            "status": "failed",
-            "provider": "smtp",
-            "error": f"Failed to send password reset email ({type(exc).__name__}).",
-        }
-
-    return {"ok": True, "status": "sent", "provider": "smtp", "error": ""}
+    return send_transactional_email(to_email, full_name, subject, plain_body, html_body, config)

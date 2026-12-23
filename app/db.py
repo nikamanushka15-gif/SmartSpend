@@ -500,6 +500,44 @@ MIGRATIONS: list[tuple[int, str, str]] = [
             ON whatsapp_link_codes (user_id, created_at DESC);
         """,
     ),
+    (
+        9,
+        "phase5_price_watches",
+        """
+        CREATE TABLE IF NOT EXISTS price_watches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            query TEXT NOT NULL,
+            product_title TEXT NOT NULL,
+            seller TEXT NOT NULL,
+            product_link TEXT NOT NULL DEFAULT '',
+            target_price REAL NOT NULL CHECK (target_price > 0),
+            last_checked_price REAL,
+            last_checked_at TEXT,
+            last_status TEXT NOT NULL DEFAULT 'pending' CHECK (
+                last_status IN (
+                    'pending',
+                    'above_target',
+                    'target_reached',
+                    'not_found',
+                    'not_connected',
+                    'error',
+                    'rate_limited',
+                    'demo_disabled'
+                )
+            ),
+            last_error TEXT NOT NULL DEFAULT '',
+            alerted_price REAL,
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_price_watches_user
+            ON price_watches (user_id, is_active, created_at DESC);
+        """,
+    ),
 ]
 
 
@@ -585,6 +623,7 @@ def run_migrations(db) -> list[str]:
             (6, "phase4d_whatsapp_chat_webhook"),
             (7, "phase4e_whatsapp_link_codes"),
             (8, "phase5_demo_accounts"),
+            (9, "phase5_price_watches"),
         ]
         newly_applied: list[str] = []
         for ver, name in versions:

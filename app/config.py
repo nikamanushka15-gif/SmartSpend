@@ -71,6 +71,12 @@ class Config:
     OVERPASS_CACHE_TTL_SECONDS = int(os.getenv("OVERPASS_CACHE_TTL_SECONDS", "900"))
     SHOPPING_RATE_LIMIT_PER_MIN = int(os.getenv("SHOPPING_RATE_LIMIT_PER_MIN", "6"))
 
+    # Phase 5 — Price Watch (reuses SerpApi cache; capped calls + secret-protected cron endpoint)
+    PRICE_WATCH_CRON_SECRET = os.getenv("PRICE_WATCH_CRON_SECRET", "").strip()
+    PRICE_WATCH_MAX_CHECKS_PER_RUN = int(os.getenv("PRICE_WATCH_MAX_CHECKS_PER_RUN", "10"))
+    PRICE_WATCH_DAILY_USER_CAP = int(os.getenv("PRICE_WATCH_DAILY_USER_CAP", "10"))
+    PRICE_WATCH_RATE_LIMIT_PER_MIN = int(os.getenv("PRICE_WATCH_RATE_LIMIT_PER_MIN", "4"))
+
     # Phase 4C — Meta WhatsApp Cloud API (backend-only; never exposed to frontend)
     WHATSAPP_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "").strip()
     WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()
@@ -151,6 +157,7 @@ class TestingConfig(Config):
     BREVO_SENDER_EMAIL = ""
     SMTP_HOST = ""
     SMTP_FROM_EMAIL = ""
+    PRICE_WATCH_CRON_SECRET = ""
 
 
 CONFIG_BY_NAME = {

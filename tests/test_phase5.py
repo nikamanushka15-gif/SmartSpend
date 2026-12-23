@@ -231,3 +231,184 @@ def test_can_i_buy_this_impacts_validation_and_user_isolation(client, app, auth_
     assert r_bob["verdict"] == "no_budget"
     assert r_bob["category_impact"] is None
     assert r_bob["overall_impact"] is None
+
+
+def test_price_watch_exact_match_once_per_drop_cache_cron_and_isolation(client, app, auth_helpers):
+    from unittest.mock import MagicMock, patch
+    from app.db import get_db
+    from app.services.price_watch import (
+        find_exact_product_seller_match,
+        price_watch_daily_cap,
+        price_watch_rate_limiter,
+    )
+    from app.services.shopping import online_cache, online_rate_limiter
+
+    online_cache.clear()
+    online_rate_limiter.reset()
+    price_watch_rate_limiter.reset()
+    price_watch_daily_cap.reset()
+
+    # Exact product AND seller matching only!
+    sample = [
+        {"title": "Wireless Mouse Pro", "seller": "Other Store", "extracted_price": 499},
+        {"title": "Wireless Mouse Lite", "seller": "Amazon India", "extracted_price": 499},
+        {"title": "Wireless   Mouse Pro", "seller": "amazon india", "extracted_price": 899},
+    ]
+    matched = find_exact_product_seller_match(sample, "Wireless Mouse Pro", "Amazon India")
+    assert matched is not None
+    assert matched["extracted_price"] == 899
+    assert find_exact_product_seller_match(sample, "Wireless Mouse Pro", "Flipkart") is None
+
+    # Register Alice & configure SerpApi + Brevo + cron secret
+    app.config["SERPAPI_API_KEY"] = "test-serp-key"
+    app.config["BREVO_API_KEY"] = "test-brevo-key"
+    app.config["BREVO_SENDER_EMAIL"] = "alerts@smartspend.example"
+    app.config["PRICE_WATCH_CRON_SECRET"] = "cron-secret-xyz"
+    app.config["PRICE_WATCH_MAX_CHECKS_PER_RUN"] = 5
+
+    auth_helpers["register"](email="pw_alice@example.com")
+    token_a = auth_helpers["get_csrf"]("/shopping")
+
+    r_add = client.post(
+        "/shopping/watches/add",
+        data={
+            "csrf_token": token_a,
+            "query": "wireless mouse pro",
+            "product_title": "Wireless Mouse Pro",
+            "seller": "Amazon India",
+            "product_link": "https://amazon.in/dp/mouse",
+            "target_price": "900",
+        },
+        follow_redirects=True,
+    )
+    assert r_add.status_code == 200
+    assert b"Price watch added" in r_add.data
+
+    with app.app_context():
+        watch_id = get_db().execute("SELECT id FROM price_watches").fetchone()["id"]
+
+    # Helper to build SerpApi response
+    def _serp_resp(items):
+        m = MagicMock()
+        m.status_code = 200
+        m.json.return_value = {"shopping_results": items}
+        return m
+
+    brevo_ok = MagicMock()
+    brevo_ok.status_code = 201
+
+    # 1. Wrong seller cheaper (499) + same seller above target (1100) -> NO alert
+    with (
+        patch(
+            "app.services.shopping.requests.get",
+            return_value=_serp_resp(
+                [
+                    {"title": "Wireless Mouse Pro", "source": "CheapCopy Store", "extracted_price": 499},
+                    {"title": "Wireless Mouse Pro", "source": "Amazon India", "extracted_price": 1100},
+                ]
+            ),
+        ) as mock_serp,
+        patch("app.services.email_service.requests.post", return_value=brevo_ok) as mock_mail,
+    ):
+        client.post(f"/shopping/watches/{watch_id}/check", data={"csrf_token": token_a}, follow_redirects=True)
+        assert mock_serp.call_count == 1
+        assert mock_mail.call_count == 0
+        with app.app_context():
+            assert get_db().execute("SELECT COUNT(*) AS c FROM notifications").fetchone()["c"] == 0
+
+    # 2. Price drops to 850 (<= 900) -> alerts ONCE (in-app + Brevo email)
+    online_cache.clear()
+    with (
+        patch(
+            "app.services.shopping.requests.get",
+            return_value=_serp_resp(
+                [{"title": "Wireless Mouse Pro", "source": "Amazon India", "extracted_price": 850, "link": "https://amazon.in/dp/mouse"}]
+            ),
+        ),
+        patch("app.services.email_service.requests.post", return_value=brevo_ok) as mock_mail,
+    ):
+        client.post(f"/shopping/watches/{watch_id}/check", data={"csrf_token": token_a}, follow_redirects=True)
+        assert mock_mail.call_count == 1
+        # Check again at same 850 -> NO duplicate alert AND hits cache!
+        client.post(f"/shopping/watches/{watch_id}/check", data={"csrf_token": token_a}, follow_redirects=True)
+        assert mock_mail.call_count == 1
+        with app.app_context():
+            assert get_db().execute("SELECT COUNT(*) AS c FROM notifications").fetchone()["c"] == 1
+
+    # 3. Price drops further to 750 -> alerts ONCE again for the new drop
+    online_cache.clear()
+    with (
+        patch(
+            "app.services.shopping.requests.get",
+            return_value=_serp_resp(
+                [{"title": "Wireless Mouse Pro", "source": "Amazon India", "extracted_price": 750}]
+            ),
+        ),
+        patch("app.services.email_service.requests.post", return_value=brevo_ok) as mock_mail,
+    ):
+        client.post(f"/shopping/watches/{watch_id}/check", data={"csrf_token": token_a}, follow_redirects=True)
+        assert mock_mail.call_count == 1
+        with app.app_context():
+            assert get_db().execute("SELECT COUNT(*) AS c FROM notifications").fetchone()["c"] == 2
+
+    # 4. Cron endpoint rejects missing/wrong secret and succeeds with valid secret
+    assert client.post("/api/cron/price-watches").status_code == 403
+    assert client.post("/api/cron/price-watches", headers={"X-Cron-Secret": "wrong"}).status_code == 403
+    with patch(
+        "app.services.shopping.requests.get",
+        return_value=_serp_resp([{"title": "Wireless Mouse Pro", "source": "Amazon India", "extracted_price": 750}]),
+    ):
+        r_cron = client.post("/api/cron/price-watches", headers={"Authorization": "Bearer cron-secret-xyz"})
+        assert r_cron.status_code == 200
+        assert r_cron.get_json()["checked"] == 1
+        assert r_cron.get_json()["alerted"] == 0  # still 750 -> no dup!
+
+    # 5. Cross-user isolation: Bob cannot see, check, toggle, or delete Alice's watch
+    auth_helpers["logout"]()
+    auth_helpers["register"](email="pw_bob@example.com")
+    token_b = auth_helpers["get_csrf"]("/shopping")
+    assert b"Wireless Mouse Pro" not in client.get("/shopping").data
+    assert b"not found" in client.post(f"/shopping/watches/{watch_id}/delete", data={"csrf_token": token_b}, follow_redirects=True).data
+    with app.app_context():
+        assert get_db().execute("SELECT id FROM price_watches WHERE id = ?", (watch_id,)).fetchone() is not None
+
+
+def test_price_watch_daily_cap_and_missing_key_honest_status(client, app, auth_helpers):
+    from unittest.mock import patch
+    from app.db import get_db
+    from app.services.price_watch import price_watch_daily_cap, price_watch_rate_limiter
+
+    price_watch_rate_limiter.reset()
+    price_watch_daily_cap.reset()
+    app.config["SERPAPI_API_KEY"] = ""
+    app.config["PRICE_WATCH_DAILY_USER_CAP"] = 1
+
+    auth_helpers["register"](email="cap@example.com")
+    token = auth_helpers["get_csrf"]("/shopping")
+    client.post(
+        "/shopping/watches/add",
+        data={
+            "csrf_token": token,
+            "query": "headphones",
+            "product_title": "Headphones X",
+            "seller": "Flipkart",
+            "target_price": "2000",
+        },
+    )
+    with app.app_context():
+        wid = get_db().execute("SELECT id FROM price_watches").fetchone()["id"]
+
+    # Missing key -> honest not_connected
+    with patch("app.services.shopping.requests.get") as mock_get:
+        r1 = client.post(f"/shopping/watches/{wid}/check", data={"csrf_token": token}, follow_redirects=True)
+        assert b"Not connected" in r1.data
+        mock_get.assert_not_called()
+
+    # Second manual check same day hits cap (1/day)
+    r2 = client.post(f"/shopping/watches/{wid}/check", data={"csrf_token": token}, follow_redirects=True)
+    assert b"cap (1/day)" in r2.data
+
+
+def test_price_watch_cron_endpoint_rejects_when_secret_unset(client, app):
+    app.config["PRICE_WATCH_CRON_SECRET"] = ""
+    assert client.post("/api/cron/price-watches", headers={"X-Cron-Secret": ""}).status_code == 403

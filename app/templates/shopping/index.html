@@ -188,6 +188,125 @@
     </div>
 </section>
 
+<!-- Price Watch Section -->
+<section class="card" id="price-watch-section" style="margin-top: 18px;" aria-label="Price watch">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <div>
+            <h2 class="card-title">Price Watch</h2>
+            <p class="card-subtitle">Alerts once per drop for the exact same product title and seller (in-app{% if email_connected %} + email{% endif %})</p>
+        </div>
+        {% if is_demo %}
+            <span class="badge badge-warning">Disabled in Demo</span>
+        {% elif not serpapi_connected %}
+            <span class="badge badge-warning">SerpApi: Not connected</span>
+        {% else %}
+            <span class="badge badge-income">Ready</span>
+        {% endif %}
+    </div>
+
+    {% if not email_connected %}
+        <div class="alert alert-info" style="margin-bottom: 12px;">
+            <i data-lucide="mail"></i>
+            <span>In-app drop alerts are enabled. Configure <code>BREVO_API_KEY</code> + <code>BREVO_SENDER_EMAIL</code> (or SMTP) to also receive email alerts.</span>
+        </div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('shopping.add_watch') }}" id="priceWatchForm" class="shopping-loc-grid" style="margin-bottom: 16px; align-items: end;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="product_link" id="pwLink" value="">
+        <div class="form-group">
+            <label for="pwQuery" class="form-label">Search Query</label>
+            <input type="text" id="pwQuery" name="query" class="form-control" maxlength="80" placeholder="e.g. logitech m331" required>
+        </div>
+        <div class="form-group">
+            <label for="pwTitle" class="form-label">Exact Product Title</label>
+            <input type="text" id="pwTitle" name="product_title" class="form-control" maxlength="200" placeholder="Exact title from listing" required>
+        </div>
+        <div class="form-group">
+            <label for="pwSeller" class="form-label">Exact Seller</label>
+            <input type="text" id="pwSeller" name="seller" class="form-control" maxlength="100" placeholder="e.g. Amazon.in" required>
+        </div>
+        <div class="form-group">
+            <label for="pwTarget" class="form-label">Target Price ({{ currency_symbol }})</label>
+            <input type="number" id="pwTarget" name="target_price" class="form-control tabular" min="0.01" step="0.01" placeholder="e.g. 999" required>
+        </div>
+        <div>
+            <button type="submit" class="btn btn-primary btn-sm" {% if is_demo %}disabled{% endif %}>
+                <i data-lucide="bell-plus"></i> Add Watch
+            </button>
+        </div>
+    </form>
+
+    {% if price_watches %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Product &amp; Seller</th>
+                        <th>Target</th>
+                        <th>Last Price</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for w in price_watches %}
+                    <tr>
+                        <td>
+                            <strong>{{ w.product_title }}</strong>
+                            <div class="text-secondary" style="font-size: 12px;">
+                                {{ w.seller }} · Query: <code>{{ w.query }}</code>
+                                {% if w.product_link %}
+                                    · <a href="{{ w.product_link }}" target="_blank" rel="noopener noreferrer">Listing</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="tabular">{{ w.target_price | money }}</td>
+                        <td class="tabular">
+                            {% if w.last_checked_price is not none %}{{ w.last_checked_price | money }}{% else %}—{% endif %}
+                        </td>
+                        <td>
+                            {% if not w.is_active %}
+                                <span class="badge">Paused</span>
+                            {% elif w.last_status == 'target_reached' %}
+                                <span class="badge badge-income">Target Reached</span>
+                            {% elif w.last_status == 'above_target' %}
+                                <span class="badge badge-phase">Above Target</span>
+                            {% elif w.last_status in ('not_connected', 'error', 'not_found') %}
+                                <span class="badge badge-warning">{{ w.last_status | replace('_', ' ') | title }}</span>
+                            {% else %}
+                                <span class="badge">Pending</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <form method="POST" action="{{ url_for('shopping.check_watch_now', watch_id=w.id) }}" style="margin:0;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-secondary btn-sm" {% if is_demo %}disabled{% endif %}>Check price now</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('shopping.toggle_watch', watch_id=w.id) }}" style="margin:0;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-ghost btn-sm">{{ 'Pause' if w.is_active else 'Resume' }}</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('shopping.delete_watch', watch_id=w.id) }}" style="margin:0;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-ghost btn-sm" aria-label="Delete watch"><i data-lucide="trash-2"></i></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state compact">
+            <p class="empty-title">No price watches yet</p>
+            <p class="empty-desc">Click “Watch Price” on any online search result or enter exact product details above.</p>
+        </div>
+    {% endif %}
+</section>
+
 <script>
     window.SMARTSPEND_SERPAPI_CONNECTED = {{ serpapi_connected | tojson }};
 </script>

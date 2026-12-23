@@ -40,7 +40,7 @@ def verify_csrf_token() -> None:
         return
 
     # External Meta webhook verifies X-Hub-Signature-256 HMAC instead of session CSRF
-    if request.path == "/webhooks/whatsapp":
+    if request.path in ("/webhooks/whatsapp", "/api/cron/price-watches"):
         return
 
     expected = session.get("csrf_token", "")

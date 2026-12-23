@@ -324,9 +324,9 @@
             body.appendChild(createMetaLine("Rating", ratingText));
             if (p.delivery) body.appendChild(createMetaLine("Delivery", p.delivery));
 
+            const foot = document.createElement("div");
+            foot.className = "shop-card-foot";
             if (p.link) {
-                const foot = document.createElement("div");
-                foot.className = "shop-card-foot";
                 const link = document.createElement("a");
                 link.href = p.link;
                 link.target = "_blank";
@@ -334,8 +334,27 @@
                 link.className = "btn btn-primary btn-sm";
                 link.textContent = "View Product";
                 foot.appendChild(link);
-                body.appendChild(foot);
             }
+            const watchBtn = document.createElement("button");
+            watchBtn.type = "button";
+            watchBtn.className = "btn btn-secondary btn-sm";
+            watchBtn.textContent = "Watch Price";
+            watchBtn.addEventListener("click", () => {
+                const qEl = document.getElementById("pwQuery");
+                const tEl = document.getElementById("pwTitle");
+                const sEl = document.getElementById("pwSeller");
+                const lEl = document.getElementById("pwLink");
+                const pEl = document.getElementById("pwTarget");
+                const sec = document.getElementById("price-watch-section");
+                if (qEl) qEl.value = queryEl.value.trim();
+                if (tEl) tEl.value = p.title || "";
+                if (sEl) sEl.value = p.seller || "";
+                if (lEl) lEl.value = p.link || "";
+                if (pEl && p.extracted_price) pEl.value = Math.max(1, Math.floor(p.extracted_price * 0.9));
+                if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
+            foot.appendChild(watchBtn);
+            body.appendChild(foot);
 
             card.appendChild(body);
             onlineResults.appendChild(card);
