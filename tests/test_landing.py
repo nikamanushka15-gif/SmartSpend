@@ -38,8 +38,10 @@ def test_logged_out_root_serves_distinct_public_landing_page(client):
     # Mobile header menu structure & honest WhatsApp copy
     assert 'id="lpNavMenu"' in html
     assert 'aria-controls="lpNavMenu"' in html
-    assert "WhatsApp alerts (coming soon)" in html
+    assert "WhatsApp alerts" in html
+    assert "pending Meta approval" in html
     assert "WhatsApp alerts built in" not in html
+    assert "WhatsApp alerts (coming soon)" not in html
 
     # Dedicated stylesheet is served cleanly with mobile overlay menu + safe-area inset
     css_res = client.get("/static/css/landing.css")
