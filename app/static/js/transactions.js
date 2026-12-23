@@ -138,4 +138,16 @@
             if (colorInput) colorInput.value = swatch.getAttribute("data-color");
         });
     });
+
+    // Auto-open Add Expense modal when launched from the PWA "Add expense" shortcut (?action=add)
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("action") === "add") {
+        params.delete("action");
+        const remainingQuery = params.toString();
+        const cleanUrl = window.location.pathname + (remainingQuery ? `?${remainingQuery}` : "") + window.location.hash;
+        if (window.history && typeof window.history.replaceState === "function") {
+            window.history.replaceState({}, document.title, cleanUrl);
+        }
+        openAddModal("expense");
+    }
 })();

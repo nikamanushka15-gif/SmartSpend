@@ -259,5 +259,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{{ url_for('static', filename='js/transactions.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/transactions.js', v=static_version) }}" defer></script>
 {% endblock %}

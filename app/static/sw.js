@@ -5,7 +5,7 @@
  * Only an explicit allowlist of public static shell assets is cached.
  */
 
-const CACHE_NAME = "smartspend-static-v1";
+const CACHE_NAME = "smartspend-static-v2";
 const OFFLINE_URL = "/static/offline.html";
 
 const STATIC_ALLOWLIST = new Set([

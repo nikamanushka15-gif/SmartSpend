@@ -83,3 +83,64 @@ def test_offline_page_and_template_pwa_links(client, auth_helpers):
     assert 'id="pwaInstallBtn"' in dash_html
     app_js = client.get("/static/js/app.js").get_data(as_text=True)
     assert 'navigator.serviceWorker.register("/sw.js"' in app_js
+
+
+def test_manifest_shortcuts_and_login_redirect_flow(client, auth_helpers):
+    from urllib.parse import urlparse, parse_qs
+    from tests.conftest import extract_csrf
+
+    resp = client.get("/static/manifest.json")
+    assert resp.status_code == 200
+    manifest = json.loads(resp.get_data(as_text=True))
+
+    shortcuts = manifest["shortcuts"]
+    by_name = {s["name"]: s for s in shortcuts}
+    assert list(by_name.keys()) == ["Add expense", "Smart Shopping", "Budgets"]
+    assert by_name["Add expense"]["url"] == "/expenses?action=add"
+    assert by_name["Smart Shopping"]["url"] == "/shopping"
+    assert by_name["Budgets"]["url"] == "/budgets"
+
+    for s in shortcuts:
+        assert s["icons"]
+        for icon in s["icons"]:
+            icon_resp = client.get(icon["src"])
+            assert icon_resp.status_code == 200
+            assert icon_resp.content_type == "image/png"
+
+    # Logged-out users hitting each shortcut must be redirected to login with ?next=<shortcut>
+    for expected_url in ("/expenses?action=add", "/shopping", "/budgets"):
+        res = client.get(expected_url, follow_redirects=False)
+        assert res.status_code == 302
+        parsed = urlparse(res.headers["Location"])
+        assert parsed.path == "/login"
+        assert parse_qs(parsed.query)["next"] == [expected_url]
+
+    # Register a user, log out, then verify logging in via the Add expense shortcut redirects back
+    auth_helpers["register"](full_name="Shortcut User", email="shortcut@example.com")
+    auth_helpers["logout"]()
+
+    for expected_url in ("/expenses?action=add", "/shopping", "/budgets"):
+        login_page = client.get(expected_url, follow_redirects=True)
+        assert login_page.status_code == 200
+        token = extract_csrf(login_page.data)
+        post_resp = client.post(
+            "/login",
+            data={
+                "csrf_token": token,
+                "email": "shortcut@example.com",
+                "password": "Password1",
+                "next": expected_url,
+            },
+            follow_redirects=False,
+        )
+        assert post_resp.status_code == 302
+        assert post_resp.headers["Location"].endswith(expected_url)
+        page_resp = client.get(post_resp.headers["Location"])
+        assert page_resp.status_code == 200
+        auth_helpers["logout"]()
+
+    # Verify transactions.js auto-opens the Add Expense modal when ?action=add is present
+    tx_js = client.get("/static/js/transactions.js").get_data(as_text=True)
+    assert 'params.get("action") === "add"' in tx_js
+    assert 'openAddModal("expense")' in tx_js
+    assert "replaceState" in tx_js
