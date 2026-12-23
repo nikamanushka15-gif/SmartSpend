@@ -6,6 +6,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from app.constants import DEFAULT_CURRENCY
 from app.db import get_db
 from app.security import is_safe_redirect_url, validate_email, validate_password
+from app.services.demo import create_isolated_demo_account, demo_rate_limiter
 from app.services.email_service import (
     consume_reset_token_and_update_password,
     create_password_reset_token,
@@ -120,6 +121,29 @@ def logout():
     return redirect(url_for("auth.login"))
 
 
+@bp.route("/demo", methods=["POST"])
+def start_demo():
+    """Create an isolated per-visitor demo account with sample data (email/WhatsApp/paid APIs disabled)."""
+    ip_key = (request.remote_addr or "unknown")[:64]
+    allowed, _retry = demo_rate_limiter.check(ip_key, limit=10, window_seconds=60)
+    if not allowed:
+        flash("Too many demo sessions started recently. Please wait a minute and try again.", "warning")
+        return redirect(url_for("auth.login"))
+
+    db = get_db()
+    demo_user = create_isolated_demo_account(db)
+
+    session.clear()
+    session["user_id"] = demo_user["id"]
+    session.permanent = False
+    flash(
+        "Welcome to your isolated Demo Account! Sample data is private to you. "
+        "Email, WhatsApp, and paid API calls are disabled.",
+        "info",
+    )
+    return redirect(url_for("dashboard.index"))
+
+
 @bp.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password():
     """Send a one-time expiring password reset link via Brevo HTTPS API or SMTP."""
@@ -140,10 +164,10 @@ def forgot_password():
             submitted = True
             db = get_db()
             user = db.execute(
-                "SELECT id, full_name, email FROM users WHERE lower(email) = ?",
+                "SELECT id, full_name, email, COALESCE(is_demo, 0) AS is_demo FROM users WHERE lower(email) = ?",
                 (email,),
             ).fetchone()
-            if user is not None:
+            if user is not None and not bool(user["is_demo"]):
                 expiry_min = int(current_app.config.get("PASSWORD_RESET_TOKEN_EXPIRY_MINUTES", 30))
                 raw_token = create_password_reset_token(db, int(user["id"]), expiry_minutes=expiry_min)
                 base_url = (current_app.config.get("APP_BASE_URL") or "").strip().rstrip("/")

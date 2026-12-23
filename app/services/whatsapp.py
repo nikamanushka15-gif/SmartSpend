@@ -698,6 +698,11 @@ def send_user_whatsapp_alert(
     if not is_whatsapp_configured(config):
         return {"ok": False, "status": "not_connected", "error": "Not connected."}
 
+    # Defense in depth: never send WhatsApp alerts to isolated demo accounts
+    demo_row = db.execute("SELECT COALESCE(is_demo, 0) AS is_demo FROM users WHERE id = ?", (user_id,)).fetchone()
+    if demo_row is not None and bool(demo_row["is_demo"]):
+        return {"ok": False, "status": "skipped", "error": "WhatsApp is disabled for demo accounts."}
+
     prefs = get_whatsapp_preferences(db, user_id)
     if not prefs["phone_number"] or not prefs["is_verified"]:
         return {"ok": False, "status": "skipped", "error": "Phone number not verified."}

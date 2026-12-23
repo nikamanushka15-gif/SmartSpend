@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="SmartSpend — Personal finance, budgets, analytics, split bills, PDF/Excel reports, smart shopping, and AI & WhatsApp assistant.">
     <title>SmartSpend — Spend smart. Save better.</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -57,6 +58,13 @@
                         <a href="{{ url_for('auth.login') }}" class="lp-btn lp-btn-outline lp-btn-lg">
                             Log in
                         </a>
+                        <form method="POST" action="{{ url_for('auth.start_demo') }}" style="margin:0;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="lp-btn lp-btn-ghost lp-btn-lg" id="landingDemoBtn">
+                                <i data-lucide="play-circle"></i>
+                                <span>Try Demo</span>
+                            </button>
+                        </form>
                     </div>
                     <div class="lp-hero-meta">
                         <span><i data-lucide="check-circle-2"></i> Free personal accounts</span>
@@ -233,6 +241,13 @@
                             Get Started
                             <i data-lucide="arrow-right"></i>
                         </a>
+                        <form method="POST" action="{{ url_for('auth.start_demo') }}" style="margin:0;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="lp-btn lp-btn-lg" style="color:#fff; border-color: rgba(255,255,255,0.28); background: rgba(255,255,255,0.08);">
+                                <i data-lucide="play-circle"></i>
+                                <span>Try Demo</span>
+                            </button>
+                        </form>
                         <a href="{{ url_for('auth.login') }}" class="lp-btn lp-btn-lg" style="color:#fff; border-color: rgba(255,255,255,0.28);">
                             Log in
                         </a>

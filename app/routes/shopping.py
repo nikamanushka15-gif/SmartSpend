@@ -31,7 +31,8 @@ def _rate_limit_response(limit: int, retry_after: int, label: str):
 @bp.route("/shopping")
 @login_required
 def index():
-    serpapi_connected = bool((current_app.config.get("SERPAPI_API_KEY") or "").strip())
+    is_demo = bool(g.user["is_demo"])
+    serpapi_connected = bool((current_app.config.get("SERPAPI_API_KEY") or "").strip()) and not is_demo
     rate_limit = int(current_app.config.get("SHOPPING_RATE_LIMIT_PER_MIN", 6))
     online_cache_min = max(1, int(current_app.config.get("SHOPPING_CACHE_TTL_SECONDS", 1800)) // 60)
     nearby_cache_min = max(1, int(current_app.config.get("OVERPASS_CACHE_TTL_SECONDS", 900)) // 60)
@@ -110,6 +111,21 @@ def api_online():
 
     if len(query) < 2 or len(query) > 80:
         return jsonify({"ok": False, "error": "Enter a search term between 2 and 80 characters."}), 400
+
+    if bool(g.user["is_demo"]):
+        return (
+            jsonify(
+                {
+                    "ok": False,
+                    "connected": False,
+                    "status": "demo_disabled",
+                    "error": "Online comparison (SerpApi) is disabled in demo accounts to protect paid API quotas.",
+                    "products": [],
+                    "cached": False,
+                }
+            ),
+            200,
+        )
 
     api_key = (current_app.config.get("SERPAPI_API_KEY") or "").strip()
     if not api_key:

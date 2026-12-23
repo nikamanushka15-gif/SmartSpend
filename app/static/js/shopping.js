@@ -417,7 +417,7 @@
         })
             .then(async (res) => {
                 const data = await res.json().catch(() => ({}));
-                if (data.status === "not_connected") {
+                if (data.status === "not_connected" || data.status === "demo_disabled") {
                     setStatus(onlineStatus, data.error, "warning");
                     return;
                 }

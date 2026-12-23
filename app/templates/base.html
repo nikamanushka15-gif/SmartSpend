@@ -101,6 +101,19 @@
         </header>
 
         <main class="content">
+            {% if g.user and g.user.is_demo %}
+                <div class="alert alert-warning" style="margin-bottom: 16px; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <i data-lucide="flask-conical"></i>
+                        <span><strong>Demo Account:</strong> Isolated sample workspace. Email, WhatsApp, and paid APIs (Gemini / SerpApi) are disabled.</span>
+                    </div>
+                    <form method="POST" action="{{ url_for('auth.logout') }}" style="margin:0;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-secondary btn-sm">Exit Demo</button>
+                    </form>
+                </div>
+            {% endif %}
+
             {% with messages = get_flashed_messages(with_categories=true) %}
                 {% if messages %}
                     <div class="flash-stack" role="status" aria-live="polite">

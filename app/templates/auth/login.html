@@ -54,6 +54,17 @@
         <span>Log in</span>
     </button>
 </form>
+
+<div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); text-align: center;">
+    <form method="POST" action="{{ url_for('auth.start_demo') }}" style="margin:0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-secondary btn-full" id="loginDemoBtn">
+            <i data-lucide="play-circle"></i>
+            <span>Try Demo Account (Sample Data)</span>
+        </button>
+    </form>
+    <p class="field-hint" style="margin-top: 6px;">Isolated workspace per visitor · email, WhatsApp &amp; paid APIs disabled.</p>
+</div>
 {% endblock %}
 
 {% block auth_footer %}

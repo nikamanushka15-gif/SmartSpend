@@ -573,6 +573,9 @@ def run_migrations(db) -> list[str]:
         # PostgreSQL schema file includes all tables, indexes, and constraints through v6 idempotently
         pg_schema = Path(__file__).resolve().parent / "schema_postgres.sql"
         db.executescript(pg_schema.read_text(encoding="utf-8"))
+        # Ensure is_demo exists on existing PostgreSQL databases before recording v8
+        if _table_exists(db, "users"):
+            _ensure_column(db, "users", "is_demo", "INTEGER NOT NULL DEFAULT 0 CHECK (is_demo IN (0, 1))")
         versions = [
             (1, "initial_phase1_schema"),
             (2, "phase2a_budgets_and_notifications"),
@@ -581,6 +584,7 @@ def run_migrations(db) -> list[str]:
             (5, "phase4c_whatsapp_and_password_reset"),
             (6, "phase4d_whatsapp_chat_webhook"),
             (7, "phase4e_whatsapp_link_codes"),
+            (8, "phase5_demo_accounts"),
         ]
         newly_applied: list[str] = []
         for ver, name in versions:
@@ -620,6 +624,15 @@ def run_migrations(db) -> list[str]:
         _ensure_column(db, "user_settings", "currency", "TEXT NOT NULL DEFAULT 'INR'")
         _ensure_column(db, "user_settings", "date_format", "TEXT NOT NULL DEFAULT 'YYYY-MM-DD'")
         _ensure_column(db, "user_settings", "theme", "TEXT NOT NULL DEFAULT 'dark'")
+
+    # Migration 8: safe idempotent is_demo column for isolated demo accounts
+    if 8 not in applied and _table_exists(db, "users"):
+        _ensure_column(db, "users", "is_demo", "INTEGER NOT NULL DEFAULT 0 CHECK (is_demo IN (0, 1))")
+        db.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (8, 'phase5_demo_accounts')"
+        )
+        applied.add(8)
+        newly_applied.append("8:phase5_demo_accounts")
 
     for version, name, sql_script in MIGRATIONS:
         if version not in applied:

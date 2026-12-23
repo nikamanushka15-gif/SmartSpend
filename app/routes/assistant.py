@@ -23,7 +23,7 @@ SUGGESTED_QUESTIONS = [
 @bp.route("/assistant")
 @login_required
 def index():
-    api_key_configured = bool((current_app.config.get("GEMINI_API_KEY") or "").strip())
+    api_key_configured = bool((current_app.config.get("GEMINI_API_KEY") or "").strip()) and not bool(g.user["is_demo"])
     model_name = current_app.config.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
     rate_limit = int(current_app.config.get("ASSISTANT_RATE_LIMIT_PER_MIN", 10))
     max_len = int(current_app.config.get("ASSISTANT_MAX_QUESTION_LEN", 500))
@@ -73,13 +73,18 @@ def ask():
         resp.headers["Retry-After"] = str(retry_after)
         return resp
 
+    is_demo = bool(g.user["is_demo"])
     result = ask_assistant(
         db=get_db(),
         user_id=g.user["id"],
         currency=g.user_settings["currency"],
         question=question,
-        api_key=current_app.config.get("GEMINI_API_KEY", ""),
+        api_key="" if is_demo else current_app.config.get("GEMINI_API_KEY", ""),
         model=current_app.config.get("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         timeout_ms=int(current_app.config.get("GEMINI_TIMEOUT_MS", 15000)),
     )
+    if is_demo:
+        result["fallback_reason"] = (
+            "Demo account uses exact Python rule-based calculations; paid Gemini AI calls are disabled."
+        )
     return jsonify(result)

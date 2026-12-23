@@ -199,6 +199,9 @@ def update_preferences():
 @bp.route("/settings/whatsapp/verify-request", methods=["POST"])
 @login_required
 def whatsapp_verify_request():
+    if bool(g.user["is_demo"]):
+        flash("WhatsApp verification is disabled in demo accounts.", "warning")
+        return redirect(url_for("settings.index") + "#whatsapp-section")
     raw_phone = request.form.get("phone_number", "").strip()
     result = start_phone_verification(get_db(), g.user["id"], raw_phone, current_app.config)
     if result["ok"]:
@@ -227,6 +230,9 @@ def whatsapp_verify_confirm():
 @bp.route("/settings/whatsapp/preferences", methods=["POST"])
 @login_required
 def whatsapp_save_preferences():
+    if bool(g.user["is_demo"]):
+        flash("WhatsApp alerts are disabled in demo accounts.", "warning")
+        return redirect(url_for("settings.index") + "#whatsapp-section")
     result = update_whatsapp_preferences(
         get_db(),
         user_id=g.user["id"],
@@ -246,6 +252,9 @@ def whatsapp_save_preferences():
 @bp.route("/settings/whatsapp/daily-summary", methods=["POST"])
 @login_required
 def whatsapp_send_daily_summary():
+    if bool(g.user["is_demo"]):
+        flash("WhatsApp messages are disabled in demo accounts.", "warning")
+        return redirect(url_for("settings.index") + "#whatsapp-section")
     result = send_daily_summary_for_user(get_db(), g.user["id"], config=current_app.config)
     if result["ok"]:
         flash("Today's WhatsApp daily summary was sent successfully.", "success")
@@ -259,6 +268,9 @@ def whatsapp_send_daily_summary():
 @bp.route("/settings/whatsapp/connect-link", methods=["POST"])
 @login_required
 def whatsapp_connect_link():
+    if bool(g.user["is_demo"]):
+        flash("WhatsApp linking is disabled in demo accounts.", "warning")
+        return redirect(url_for("settings.index") + "#whatsapp-section")
     result = create_whatsapp_link_code(get_db(), g.user["id"], current_app.config)
     if result["ok"]:
         session["wa_connect_link"] = {

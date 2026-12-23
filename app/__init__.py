@@ -127,6 +127,14 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
         result = send_daily_summaries_for_all_opted_in(get_db(), app.config)
         print(f"WhatsApp daily summary dispatch: {result}")
 
+    @app.cli.command("cleanup-demos")
+    def cleanup_demos_command():
+        """CLI command: flask cleanup-demos (remove stale demo accounts older than 24h)."""
+        from app.services.demo import cleanup_stale_demo_accounts
+
+        removed = cleanup_stale_demo_accounts(get_db(), max_age_hours=24)
+        print(f"Removed {removed} stale demo account(s).")
+
     # Load logged-in user before each request
     @app.before_request
     def load_logged_in_user():
@@ -138,7 +146,7 @@ def create_app(config_name: str | None = None, config_overrides: dict | None = N
 
         db = get_db()
         user = db.execute(
-            "SELECT id, full_name, email, created_at FROM users WHERE id = ?",
+            "SELECT id, full_name, email, created_at, COALESCE(is_demo, 0) AS is_demo FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
 
